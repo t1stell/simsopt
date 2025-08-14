@@ -13,6 +13,20 @@ except ImportError:
 import simsoptpp as sopp
 from .magneticfield import MagneticField
 from .._core.json import GSONDecoder
+import h5py
+
+try:
+    from mpi4py import MPI
+    comm = MPI.COMM_WORLD
+except ImportError:
+    comm = None
+if comm is not None:
+    if comm.rank == 0:
+        verbose = True
+    else:
+        verbose = False
+else:
+    verbose = True
 
 logger = logging.getLogger(__name__)
 
@@ -851,6 +865,124 @@ class UniformInterpolationRule(sopp.UniformInterpolationRule):
 class ChebyshevInterpolationRule(sopp.ChebyshevInterpolationRule):
     pass
 
+class Hint2Field(MagneticField):
+
+    def __init__(self, hint2_filename):
+        r"""
+        This class is used to load a hint2 field from a file and evaluate the field on the provided 
+        grid. When the magnetic field is evaluated, the field value at the nearest gridpoint is returned. 
+        It is intended that an instance of Hint2Field will be linearly interpolated using InterpolatedField.
+
+        Args:
+            hint2_filename: filename of the hint2 field
+        """
+        MagneticField.__init__(self)
+        self.hint2_filename = hint2_filename
+
+        if verbose: 
+            f = h5py.File(hint2_filename, "r")
+            keynames = list(f.keys())
+
+            self.mtor = f['mtor'][()]
+            self.nr = f['nr'][()]
+            self.ntor = f['ntor'][()]
+            self.nz = f['nz'][()]
+
+            self.rmaxb = f['rmaxb'][()]
+            self.rminb = f['rminb'][()]
+            self.zmaxb = f['zmaxb'][()]
+            self.zminb = f['zminb'][()]
+            snap_key = '   80.0000'
+            snap_data = f[snap_key]
+        
+            self.br = snap_data['B_R'][()]
+            self.bz = snap_data['B_Z'][()]
+            self.bphi = snap_data['B_phi'][()]
+        else: 
+            self.br = None
+            self.bz = None
+            self.bphi = None 
+            self.nr  = None 
+            self.ntor = None 
+            self.nz = None 
+            self.rmaxb = None 
+            self.rminb = None 
+            self.zmaxb = None 
+            self.zminb = None 
+            self.mtor = None 
+        if comm is not None: 
+            self.br = comm.bcast(self.br, root=0)
+            self.bz = comm.bcast(self.bz, root=0)
+            self.bphi = comm.bcast(self.bphi, root=0)
+            self.nr = comm.bcast(self.nr, root=0)
+            self.ntor = comm.bcast(self.ntor, root=0)
+            self.nz = comm.bcast(self.nz, root=0)
+            self.rmaxb = comm.bcast(self.rmaxb, root=0)
+            self.rminb = comm.bcast(self.rminb, root=0)
+            self.zmaxb = comm.bcast(self.zmaxb, root=0)
+            self.zminb = comm.bcast(self.zminb, root=0)
+            self.mtor = comm.bcast(self.mtor, root=0)
+ 
+        # Range in r, phi, z to be used for InterpolatedField
+        self.r_range = (self.rminb, self.rmaxb, int(self.nr)-1)
+        self.z_range = (self.zminb, self.zmaxb, int(self.nz)-1)
+        self.phi_range = (0, 2*np.pi/self.mtor, int(self.ntor)-1)
+
+        # Regular grid in r, phi, z on which values of B are known 
+        self.r_hint_grid = np.linspace(self.rminb, self.rmaxb, self.nr) 
+        self.z_hint_grid = np.linspace(self.zminb, self.zmaxb, self.nz) 
+        self.phi_hint_grid = np.linspace(0, 2*np.pi/self.mtor, self.ntor) 
+
+        self.modB = np.sqrt(self.br**2 + self.bz**2 + self.bphi**2)
+        self.nfp = self.mtor 
+
+    def get_index(self):
+        r"""
+        Get the index of the nearest gridpoint in the HINT2 grid for a given point.
+        """
+        points = self.get_points_cart_ref()
+        r = np.sqrt(points[:, 0]**2 + points[:, 1]**2)
+        phi = np.arctan2(points[:, 1], points[:, 0]) 
+        phi = np.mod(phi, 2*np.pi/self.nfp)  # Ensure phi is in [0, 2*pi/nfp)
+        z = points[:, 2]
+        assert np.min(np.abs(self.r_hint_grid[:,None] - r[None,:])) < 1e-12
+        assert np.min(np.abs(self.phi_hint_grid[:,None] - phi[None,:])) < 1e-12
+        assert np.min(np.abs(self.z_hint_grid[:,None] - z[None,:])) < 1e-12
+        ridx = np.argmin(np.abs(self.r_hint_grid[:,None] - r[None,:]),axis=0)
+        phiidx = np.argmin(np.abs(self.phi_hint_grid[:,None] - phi[None,:]),axis=0)
+        zidx = np.argmin(np.abs(self.z_hint_grid[:,None] - z[None,:]),axis=0)
+        return ridx, phiidx, zidx
+
+    def _B_impl(self, B):
+        """
+        Evaluate the magnetic field at the points set in the MagneticField object.
+        """ 
+        Bcyl = self.B_cyl()
+        Br = Bcyl[:,0]
+        Bphi = Bcyl[:,1]
+        Bz = Bcyl[:,2]
+        points = self.get_points_cyl_ref()
+        phi = points[:, 1] 
+        Bx = Br * np.cos(phi) - Bphi * np.sin(phi)
+        By = Br * np.sin(phi) + Bphi * np.cos(phi)
+        B[:,0] = Bx
+        B[:,1] = By
+        B[:,2] = Bz
+
+    def B_cyl(self):
+        """
+        Evaluate the magnetic field in cylindrical coordinates at the points set in the MagneticField object.
+        """ 
+        ridx, phiidx, zidx = self.get_index()
+        Br = self.br[phiidx, zidx, ridx]
+        Bphi = self.bphi[phiidx, zidx, ridx]
+        Bz = self.bz[phiidx, zidx, ridx]
+        points = self.get_points_cyl_ref()
+        B = np.zeros_like(points)
+        B[:,0] = Br
+        B[:,1] = Bphi
+        B[:,2] = Bz
+        return B 
 
 class InterpolatedField(sopp.InterpolatedField, MagneticField):
     r"""
