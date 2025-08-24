@@ -1017,6 +1017,7 @@ class InterpolatedField(sopp.InterpolatedField, MagneticField):
                 return [False for _ in xs]
 
         sopp.InterpolatedField.__init__(self, field, degree, rrange, phirange, zrange, extrapolate, nfp, stellsym, skip)
+        self.nfp = nfp
         self.__field = field
 
     def to_vtk(self, filename):
@@ -1030,6 +1031,56 @@ class InterpolatedField(sopp.InterpolatedField, MagneticField):
             rmin=self.r_range[0], rmax=self.r_range[1],
             zmin=self.z_range[0], zmax=self.z_range[1]
         )
+
+    @classmethod
+    def from_HINT2(cls, hint2_filename, snap_key='   80.0000', stellsym=True, skip=None, comm=None):
+        r"""
+        Create an InterpolatedField from a HINT2 field.
+
+        Args:
+            hint2_filename: filename of the hint2 netcdf file 
+            snap_key: key of the snapshot to load from the hint2 file
+            stellsym: whether to exploit stellarator symmetry
+            skip: a function that takes in a point (in cylindrical (r,phi,z) coordinates) and returns whether to 
+                  skip that location when building the interpolant or not. If None, no points are skipped.
+                  The signature should be
+
+                  .. code-block:: Python
+
+                      def skip(r: double, phi: double, z: double) -> bool:
+                          ...
+
+            comm: MPI communicator
+
+        Returns:
+            InterpolatedField: the interpolated field
+        """ 
+        hint2_field = Hint2Field(hint2_filename, snap_key, comm)
+        
+        # If stellsym is True, only positive z range is needed
+        # Find smallest magnitude negative z value (if no z = 0 grid point is found)
+        if stellsym:
+            if 0 in hint2_field.z_hint_grid:
+                index_z_min = np.argmin(np.abs(hint2_field.z_hint_grid))
+            else:
+                # Find the index of the negative z value with smallest magnitude
+                negative_z = hint2_field.z_hint_grid[hint2_field.z_hint_grid < 0]
+                if len(negative_z) > 0:
+                    z_min_negative = -np.min(np.abs(negative_z))
+                    index_z_min = np.argmin(np.abs(z_min_negative - hint2_field.z_hint_grid))
+                else:
+                    # Fallback: if no negative values, use smallest magnitude overall
+                    index_z_min = np.argmin(np.abs(hint2_field.z_hint_grid))
+            index_z_max = hint2_field.nz
+            z_min = hint2_field.z_hint_grid[index_z_min]
+            z_max = hint2_field.zmaxb
+            nz_grid = index_z_max - index_z_min
+            z_range = (z_min, z_max, nz_grid)
+        # Else, use full z range
+        else:
+            z_range = hint2_field.z_range
+
+        return cls(hint2_field, 1, hint2_field.r_range, hint2_field.phi_range, z_range, extrapolate=True, nfp=hint2_field.nfp, stellsym=True, skip=skip)
 
 
 class MirrorModel(MagneticField):
