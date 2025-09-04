@@ -903,9 +903,9 @@ class MgridField(MagneticField):
             self.zminb = mgrid_vars['zmin'].getValue()
             self.zmaxb = mgrid_vars['zmax'].getValue()
             self.nfp = mgrid_vars["nfp"].getValue()
-            self.br = np.zeros(self.zeros((self.ntor, self.nz, self.nr)))
-            self.bz = np.zeros(self.zeros((self.ntor, self.nz, self.nr)))
-            self.bphi = np.zeros(self.zeros((self.ntor, self.nz, self.nr)))
+            self.br = np.zeros((self.ntor, self.nz, self.nr))
+            self.bz = np.zeros((self.ntor, self.nz, self.nr))
+            self.bphi = np.zeros((self.ntor, self.nz, self.nr))
             for i_current,current in enumerate(mgrid_current):
                 # the field values are in the form br_001, br_002 etc.
                 self.br += mgrid_vars['br_'+str(i_current+1).zfill(3)][...] * current
