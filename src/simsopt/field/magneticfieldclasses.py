@@ -875,47 +875,47 @@ class MgridField(MagneticField):
         self.mgrid_filename = mgrid_filename
 
         #verify that we have an accepted field type
-        if ((comm is None) or (comm.rank == 0)) and "HINT" in field_type.upper():
-            self.snap_key = snap_key
-            f = h5py.File(mgrid_filename, "r")
+        if ((comm is None) or (comm.rank == 0)):
+            ftype = field_type.upper()
+            assert(ftype in ["HINT", "MGRID"]):
+            if ftype == "HINT"
+                self.snap_key = snap_key
+                f = h5py.File(mgrid_filename, "r")
 
-            snap_data = f[snap_key]
-            self.br = snap_data['B_R'][()]
-            self.bz = snap_data['B_Z'][()]
-            self.bphi = snap_data['B_phi'][()]
-            self.nr = f['nr'][()]
-            self.ntor = f['ntor'][()]
-            self.nz = f['nz'][()]
-            self.rmaxb = f['rmaxb'][()]
-            self.rminb = f['rminb'][()]
-            self.zmaxb = f['zmaxb'][()]
-            self.zminb = f['zminb'][()]
-            self.nfp = f['mtor'][()]
-        elif ((comm is None) or (comm.rank == 0)) and "MGRID" in field_type.upper():
-            f = netCDF4.Dataset(mgrid_filename)
-            mgrid_dims = f.dimensions
-            mgrid_vars = f.variables
-            self.nr = mgrid_dims['rad'].size
-            self.nz = mgrid_dims['zee'].size
-            self.ntor = mgrid_dims['phi'].size
-            self.rminb = mgrid_vars['rmin'].getValue()
-            self.rmaxb = mgrid_vars['rmax'].getValue()
-            self.zminb = mgrid_vars['zmin'].getValue()
-            self.zmaxb = mgrid_vars['zmax'].getValue()
-            self.nfp = mgrid_vars["nfp"].getValue()
-            self.br = np.zeros((self.ntor, self.nz, self.nr))
-            self.bz = np.zeros((self.ntor, self.nz, self.nr))
-            self.bphi = np.zeros((self.ntor, self.nz, self.nr))
-            for i_current,current in enumerate(mgrid_current):
-                # the field values are in the form br_001, br_002 etc.
-                self.br += mgrid_vars['br_'+str(i_current+1).zfill(3)][...] * current
-                self.bz += mgrid_vars['bz_'+str(i_current+1).zfill(3)][...] * current
-                self.bphi += mgrid_vars['bp_'+str(i_current+1).zfill(3)][...] * current
+                snap_data = f[snap_key]
+                self.br = snap_data['B_R'][()]
+                self.bz = snap_data['B_Z'][()]
+                self.bphi = snap_data['B_phi'][()]
+                self.nr = f['nr'][()]
+                self.ntor = f['ntor'][()]
+                self.nz = f['nz'][()]
+                self.rmaxb = f['rmaxb'][()]
+                self.rminb = f['rminb'][()]
+                self.zmaxb = f['zmaxb'][()]
+                self.zminb = f['zminb'][()]
+                self.nfp = f['mtor'][()]
+            else:
+                f = netCDF4.Dataset(mgrid_filename)
+                mgrid_dims = f.dimensions
+                mgrid_vars = f.variables
+                self.nr = mgrid_dims['rad'].size
+                self.nz = mgrid_dims['zee'].size
+                self.ntor = mgrid_dims['phi'].size
+                self.rminb = mgrid_vars['rmin'].getValue()
+                self.rmaxb = mgrid_vars['rmax'].getValue()
+                self.zminb = mgrid_vars['zmin'].getValue()
+                self.zmaxb = mgrid_vars['zmax'].getValue()
+                self.nfp = mgrid_vars["nfp"].getValue()
+                self.br = np.zeros((self.ntor, self.nz, self.nr))
+                self.bz = np.zeros((self.ntor, self.nz, self.nr))
+                self.bphi = np.zeros((self.ntor, self.nz, self.nr))
+                for i_current,current in enumerate(mgrid_current):
+                    # the field values are in the form br_001, br_002 etc.
+                    self.br += mgrid_vars['br_'+str(i_current+1).zfill(3)][...] * current
+                    self.bz += mgrid_vars['bz_'+str(i_current+1).zfill(3)][...] * current
+                    self.bphi += mgrid_vars['bp_'+str(i_current+1).zfill(3)][...] * current
 
 
-        elif ((comm is None) or (comm.rank == 0)):
-            print("only HINT and MGRID formats are supported")
-            return
         else:
             self.br = None
             self.bz = None
