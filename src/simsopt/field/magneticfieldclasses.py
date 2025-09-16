@@ -1024,7 +1024,6 @@ class MgridField(MagneticField):
             # Get current cylindrical field components
             Br_curr = self.br[phiidx[i], zidx[i], ridx[i]]
             Bphi_curr = self.bphi[phiidx[i], zidx[i], ridx[i]]
-            Bz_curr = self.bz[phiidx[i], zidx[i], ridx[i]]
             
             # Compute derivatives of cylindrical components using finite differences
             
