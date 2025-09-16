@@ -877,8 +877,8 @@ class MgridField(MagneticField):
         #verify that we have an accepted field type
         if ((comm is None) or (comm.rank == 0)):
             ftype = field_type.upper()
-            assert(ftype in ["HINT", "MGRID"]):
-            if ftype == "HINT"
+            assert(ftype in ["HINT", "MGRID"])
+            if ftype == "HINT":
                 self.snap_key = snap_key
                 f = h5py.File(mgrid_filename, "r")
 
