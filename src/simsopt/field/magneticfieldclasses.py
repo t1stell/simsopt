@@ -14,7 +14,7 @@ import simsoptpp as sopp
 from .magneticfield import MagneticField
 from .._core.json import GSONDecoder
 import h5py
-import netCDF4
+from scipy.io import netcdf_file
 
 logger = logging.getLogger(__name__)
 
@@ -895,12 +895,12 @@ class MgridField(MagneticField):
                 self.zminb = f['zminb'][()]
                 self.nfp = f['mtor'][()]
             else:
-                f = netCDF4.Dataset(mgrid_filename)
+                f = netcdf_file(mgrid_filename, 'r')
                 mgrid_dims = f.dimensions
                 mgrid_vars = f.variables
-                self.nr = mgrid_dims['rad'].size
-                self.nz = mgrid_dims['zee'].size
-                self.ntor = mgrid_dims['phi'].size
+                self.nr = mgrid_dims['rad']
+                self.nz = mgrid_dims['zee']
+                self.ntor = mgrid_dims['phi']
                 self.rminb = mgrid_vars['rmin'].getValue()
                 self.rmaxb = mgrid_vars['rmax'].getValue()
                 self.zminb = mgrid_vars['zmin'].getValue()
@@ -911,9 +911,9 @@ class MgridField(MagneticField):
                 self.bphi = np.zeros((self.ntor, self.nz, self.nr))
                 for i_current,current in enumerate(mgrid_current):
                     # the field values are in the form br_001, br_002 etc.
-                    self.br += mgrid_vars['br_'+str(i_current+1).zfill(3)][...] * current
-                    self.bz += mgrid_vars['bz_'+str(i_current+1).zfill(3)][...] * current
-                    self.bphi += mgrid_vars['bp_'+str(i_current+1).zfill(3)][...] * current
+                    self.br += mgrid_vars['br_'+str(i_current+1).zfill(3)].data[...] * current
+                    self.bz += mgrid_vars['bz_'+str(i_current+1).zfill(3)].data[...] * current
+                    self.bphi += mgrid_vars['bp_'+str(i_current+1).zfill(3)].data[...] * current
 
 
         else:
