@@ -856,31 +856,33 @@ class ChebyshevInterpolationRule(sopp.ChebyshevInterpolationRule):
 
 class GridField(MagneticField):
 
-    def __init__(self, mgrid_filename, 
-                       field_type='HINT', 
-                       snap_key='   80.0000',  
-                       mgrid_current = [1.0],
-                       comm=None):
+    def __init__(self, grid_filename,
+                 field_type='HINT',
+                 snap_key='   80.0000',
+                 mgrid_current=[1.0],
+                 comm=None):
         r"""
         This class is used to load a hint2 field from a file and evaluate the field on the provided 
         grid. When the magnetic field is evaluated, the field value at the nearest gridpoint is returned. 
-        It is intended that an instance of Hint2Field will be linearly interpolated using InterpolatedField.
+        It is intended that an instance of GridField will be linearly interpolated using InterpolatedField.
 
         Args:
-            mgrid_filename: filename of the mgrid field, can support both hint2 and mgrid
+            grid_filename: filename of the grid field, can support both hint2 and mgrid
+            field_type: type of the grid field, can be 'HINT' or 'MGRID'
             snap_key: key of the snapshot to load from the hint2 file
+            mgrid_current: current of the mgrid field
             comm: MPI communicator
         """
         MagneticField.__init__(self)
-        self.mgrid_filename = mgrid_filename
+        self.grid_filename = grid_filename
 
         #verify that we have an accepted field type
         if ((comm is None) or (comm.rank == 0)):
             ftype = field_type.upper()
-            assert(ftype in ["HINT", "MGRID"])
+            assert (ftype in ["HINT", "MGRID"])
             if ftype == "HINT":
                 self.snap_key = snap_key
-                f = h5py.File(mgrid_filename, "r")
+                f = h5py.File(grid_filename, "r")
 
                 snap_data = f[snap_key]
                 self.br = snap_data['B_R'][()]
@@ -895,7 +897,7 @@ class GridField(MagneticField):
                 self.zminb = f['zminb'][()]
                 self.nfp = f['mtor'][()]
             else:
-                f = netcdf_file(mgrid_filename, 'r')
+                f = netcdf_file(grid_filename, 'r')
                 mgrid_dims = f.dimensions
                 mgrid_vars = f.variables
                 self.nr = mgrid_dims['rad']
@@ -909,12 +911,11 @@ class GridField(MagneticField):
                 self.br = np.zeros((self.ntor, self.nz, self.nr))
                 self.bz = np.zeros((self.ntor, self.nz, self.nr))
                 self.bphi = np.zeros((self.ntor, self.nz, self.nr))
-                for i_current,current in enumerate(mgrid_current):
+                for i_current, current in enumerate(mgrid_current):
                     # the field values are in the form br_001, br_002 etc.
                     self.br += mgrid_vars['br_'+str(i_current+1).zfill(3)].data[...] * current
                     self.bz += mgrid_vars['bz_'+str(i_current+1).zfill(3)].data[...] * current
                     self.bphi += mgrid_vars['bp_'+str(i_current+1).zfill(3)].data[...] * current
-
 
         else:
             self.br = None
@@ -951,7 +952,7 @@ class GridField(MagneticField):
         self.r_grid = np.linspace(self.rminb, self.rmaxb, self.nr)
         self.z_grid = np.linspace(self.zminb, self.zmaxb, self.nz)
         self.phi_grid = np.linspace(0, 2*np.pi/self.nfp, self.ntor, endpoint=False)
-  
+
     def get_index(self):
         r"""
         Get the index of the corresponding gridpoint in the HINT2 grid for a given point.
@@ -961,9 +962,9 @@ class GridField(MagneticField):
         phi = np.arctan2(points[:, 1], points[:, 0])
         phi = np.mod(phi, 2*np.pi/self.nfp)  # Ensure phi is in [0, 2*pi/nfp)
         z = points[:, 2]
-        if ((np.min(np.abs(self.r_grid[:, None] - r[None, :])) > 1e-12) or 
-            (np.min(np.abs(self.phi_grid[:, None] - phi[None, :])) > 1e-12) or 
-            (np.min(np.abs(self.z_grid[:, None] - z[None, :])) > 1e-12)):
+        if ((np.min(np.abs(self.r_grid[:, None] - r[None, :])) > 1e-12) or
+            (np.min(np.abs(self.phi_grid[:, None] - phi[None, :])) > 1e-12) or
+                (np.min(np.abs(self.z_grid[:, None] - z[None, :])) > 1e-12)):
             raise ValueError("Attempted to evaluate GridField at point that is not on the grid")
         ridx = np.argmin(np.abs(self.r_grid[:, None] - r[None, :]), axis=0)
         phiidx = np.argmin(np.abs(self.phi_grid[:, None] - phi[None, :]), axis=0)
@@ -1011,7 +1012,7 @@ class GridField(MagneticField):
         phi = np.mod(phi, 2*np.pi/self.nfp)  # Ensure phi is in [0, 2*pi/nfp)
         x = points[:, 0]
         y = points[:, 1]
-        
+
         # Coordinate transformation derivatives
         cos_phi = np.cos(phi)
         sin_phi = np.sin(phi)
@@ -1019,14 +1020,14 @@ class GridField(MagneticField):
         drdy = y / r
         dphidx = -y / r**2
         dphidy = x / r**2
-        
+
         for i in range(len(ridx)):
             # Get current cylindrical field components
             Br_curr = self.br[phiidx[i], zidx[i], ridx[i]]
             Bphi_curr = self.bphi[phiidx[i], zidx[i], ridx[i]]
-            
+
             # Compute derivatives of cylindrical components using finite differences
-            
+
             # Derivatives with respect to r
             if ridx[i] == self.nr - 1:
                 idxp = ridx[i]
@@ -1037,19 +1038,19 @@ class GridField(MagneticField):
             else:
                 idxp = ridx[i] + 1
                 idxm = ridx[i] - 1
-            
+
             Brp = self.br[phiidx[i], zidx[i], idxp]
             Brm = self.br[phiidx[i], zidx[i], idxm]
             dBrdr = (Brp - Brm) / (self.r_grid[idxp] - self.r_grid[idxm])
-            
+
             Bphip = self.bphi[phiidx[i], zidx[i], idxp]
             Bphim = self.bphi[phiidx[i], zidx[i], idxm]
             dBphidr = (Bphip - Bphim) / (self.r_grid[idxp] - self.r_grid[idxm])
-            
+
             Bzp = self.bz[phiidx[i], zidx[i], idxp]
             Bzm = self.bz[phiidx[i], zidx[i], idxm]
             dBzdr = (Bzp - Bzm) / (self.r_grid[idxp] - self.r_grid[idxm])
-            
+
             # Derivatives with respect to phi (handle periodicity)
             if phiidx[i] == self.ntor - 1:
                 # Use periodicity: next point is index 0
@@ -1057,7 +1058,7 @@ class GridField(MagneticField):
                 idxm = phiidx[i] - 1
                 dphi = (self.phi_grid[idxp] + 2*np.pi/self.nfp) - self.phi_grid[idxm]
             elif phiidx[i] == 0:
-                # Use periodicity: previous point is index ntor-1  
+                # Use periodicity: previous point is index ntor-1
                 idxp = phiidx[i] + 1
                 idxm = self.ntor - 1
                 dphi = self.phi_grid[idxp] - (self.phi_grid[idxm] - 2*np.pi/self.nfp)
@@ -1065,19 +1066,19 @@ class GridField(MagneticField):
                 idxp = phiidx[i] + 1
                 idxm = phiidx[i] - 1
                 dphi = self.phi_grid[idxp] - self.phi_grid[idxm]
-            
+
             Brp = self.br[idxp, zidx[i], ridx[i]]
             Brm = self.br[idxm, zidx[i], ridx[i]]
             dBrdphi = (Brp - Brm) / dphi
-            
+
             Bphip = self.bphi[idxp, zidx[i], ridx[i]]
             Bphim = self.bphi[idxm, zidx[i], ridx[i]]
             dBphidphi = (Bphip - Bphim) / dphi
-            
+
             Bzp = self.bz[idxp, zidx[i], ridx[i]]
             Bzm = self.bz[idxm, zidx[i], ridx[i]]
             dBzdphi = (Bzp - Bzm) / dphi
-            
+
             # Derivatives with respect to z
             if zidx[i] == self.nz - 1:
                 idxp = zidx[i]
@@ -1088,44 +1089,44 @@ class GridField(MagneticField):
             else:
                 idxp = zidx[i] + 1
                 idxm = zidx[i] - 1
-            
+
             Brp = self.br[phiidx[i], idxp, ridx[i]]
             Brm = self.br[phiidx[i], idxm, ridx[i]]
             dBrdz = (Brp - Brm) / (self.z_grid[idxp] - self.z_grid[idxm])
-            
+
             Bphip = self.bphi[phiidx[i], idxp, ridx[i]]
             Bphim = self.bphi[phiidx[i], idxm, ridx[i]]
             dBphidz = (Bphip - Bphim) / (self.z_grid[idxp] - self.z_grid[idxm])
-            
+
             Bzp = self.bz[phiidx[i], idxp, ridx[i]]
             Bzm = self.bz[phiidx[i], idxm, ridx[i]]
             dBzdz = (Bzp - Bzm) / (self.z_grid[idxp] - self.z_grid[idxm])
-            
+
             # Transform cylindrical derivatives to Cartesian derivatives
             # B_x = B_r * cos(phi) - B_phi * sin(phi)
-            # B_y = B_r * sin(phi) + B_phi * cos(phi)  
+            # B_y = B_r * sin(phi) + B_phi * cos(phi)
             # B_z = B_z
-            
+
             # Using chain rule:
-            # dB_x/dx = (dB_r/dr * cos(phi) - dB_phi/dr * sin(phi)) * dr/dx + 
+            # dB_x/dx = (dB_r/dr * cos(phi) - dB_phi/dr * sin(phi)) * dr/dx +
             #           (dB_r/dphi * cos(phi) - dB_phi/dphi * sin(phi) - B_r * sin(phi) - B_phi * cos(phi)) * dphi/dx
-            # dB_x/dy = (dB_r/dr * cos(phi) - dB_phi/dr * sin(phi)) * dr/dy + 
+            # dB_x/dy = (dB_r/dr * cos(phi) - dB_phi/dr * sin(phi)) * dr/dy +
             #           (dB_r/dphi * cos(phi) - dB_phi/dphi * sin(phi) - B_r * sin(phi) - B_phi * cos(phi)) * dphi/dy
             # dB_x/dz = dB_r/dz * cos(phi) - dB_phi/dz * sin(phi)
-            
+
             dBxdr = dBrdr * cos_phi[i] - dBphidr * sin_phi[i]
             dBxdphi = dBrdphi * cos_phi[i] - dBphidphi * sin_phi[i] - Br_curr * sin_phi[i] - Bphi_curr * cos_phi[i]
             dBxdz = dBrdz * cos_phi[i] - dBphidz * sin_phi[i]
-            
+
             dBydr = dBrdr * sin_phi[i] + dBphidr * cos_phi[i]
             dBydphi = dBrdphi * sin_phi[i] + dBphidphi * cos_phi[i] + Br_curr * cos_phi[i] - Bphi_curr * sin_phi[i]
             dBydz = dBrdz * sin_phi[i] + dBphidz * cos_phi[i]
-            
+
             # B_z derivatives are straightforward
             dBzdr_cart = dBzdr
             dBzdphi_cart = dBzdphi
             dBzdz_cart = dBzdz
-            
+
             # Convert to Cartesian coordinate derivatives using chain rule
             dBxdx = dBxdr * drdx[i] + dBxdphi * dphidx[i]
             dBxdy = dBxdr * drdy[i] + dBxdphi * dphidy[i]
@@ -1144,16 +1145,43 @@ class GridField(MagneticField):
             dB[i, 1, 2] = dBzdy
             dB[i, 2, 2] = dBzdz_cart
 
+
 class Hint2Field(GridField):
-    def __init__(self, 
-                 mgrid_filename,
+    def __init__(self,
+                 hint2_filename,
                  snap_key='   80.0000',
                  comm=None):
         r"""
             A helper function that returns an GridField class object to enable
             backwards compatibility
+
+        Args:
+            hint2_filename: filename of the hint2 netcdf file
+            snap_key: key of the snapshot to load from the hint2 file
+            comm: MPI communicator
+
+        Returns:
+            Hint2Field: the hint2 field
         """
-        super().__init__(mgrid_filename, field_type='HINT', snap_key=snap_key, comm=comm)
+        super().__init__(hint2_filename, field_type='HINT', snap_key=snap_key, comm=comm)
+
+
+class MGridField(GridField):
+    def __init__(self, mgrid_filename, current=[1.0], comm=None):
+        r"""
+        A helper function that returns an MGridField class object to enable
+        backwards compatibility
+
+        Args:
+            mgrid_filename: filename of the mgrid netcdf file
+            current: an array of currents for the mgrid, default [1.0]
+            comm: MPI communicator
+
+        Returns:
+            MGridField: the mgrid field
+        """
+        super().__init__(mgrid_filename, field_type='MGRID', mgrid_current=current, comm=comm)
+
 
 class InterpolatedField(sopp.InterpolatedField, MagneticField):
     r"""
@@ -1240,9 +1268,9 @@ class InterpolatedField(sopp.InterpolatedField, MagneticField):
 
         Returns:
             InterpolatedField: the interpolated field
-        """ 
+        """
         hint2_field = GridField(hint_filename, field_type="HINT", snap_key=snap_key, comm=comm)
-        
+
         # If stellsym is True, only positive z range is needed
         # Find smallest magnitude negative z value (if no z = 0 grid point is found)
         if stellsym:
@@ -1291,9 +1319,9 @@ class InterpolatedField(sopp.InterpolatedField, MagneticField):
 
         Returns:
             InterpolatedField: the interpolated field
-        """ 
+        """
         mgrid_field = GridField(mgrid_filename, field_type="MGRID", mgrid_current=current, comm=comm)
-        
+
         # If stellsym is True, only positive z range is needed
         # Find smallest magnitude negative z value (if no z = 0 grid point is found)
         if stellsym:
