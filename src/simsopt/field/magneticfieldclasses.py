@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = ['ToroidalField', 'PoloidalField', 'ScalarPotentialRZMagneticField',
            'CircularCoil', 'Dommaschk', 'Reiman', 'InterpolatedField', 'DipoleField',
-           'MirrorModel', 'MgridField']
+           'MirrorModel', 'MgridField', 'Hint2Field']
 
 
 class ToroidalField(MagneticField):
@@ -852,6 +852,14 @@ class UniformInterpolationRule(sopp.UniformInterpolationRule):
 
 class ChebyshevInterpolationRule(sopp.ChebyshevInterpolationRule):
     pass
+
+
+def Hint2Field(mgrid_filename, snap_key = '   80.0000', comm=None):
+    r"""
+        A helper function that returns an MgridField class object to enable
+        backwards compatibility
+    """
+    return MgridField(mgrid_filename, field_type='HINT', snap_key=snap_key, comm=comm)
 
 
 class MgridField(MagneticField):
