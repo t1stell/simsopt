@@ -854,14 +854,6 @@ class ChebyshevInterpolationRule(sopp.ChebyshevInterpolationRule):
     pass
 
 
-def Hint2Field(mgrid_filename, snap_key = '   80.0000', comm=None):
-    r"""
-        A helper function that returns an MgridField class object to enable
-        backwards compatibility
-    """
-    return MgridField(mgrid_filename, field_type='HINT', snap_key=snap_key, comm=comm)
-
-
 class MgridField(MagneticField):
 
     def __init__(self, mgrid_filename, 
@@ -1152,6 +1144,16 @@ class MgridField(MagneticField):
             dB[i, 1, 2] = dBzdy
             dB[i, 2, 2] = dBzdz_cart
 
+class Hint2Field(MgridField):
+    def __init__(self, 
+                 mgrid_filename,
+                 snap_key='   80.0000',
+                 comm=None):
+        r"""
+            A helper function that returns an MgridField class object to enable
+            backwards compatibility
+        """
+        super().__init__(mgrid_filename, field_type='HINT', snap_key=snap_key, comm=comm)
 
 class InterpolatedField(sopp.InterpolatedField, MagneticField):
     r"""
