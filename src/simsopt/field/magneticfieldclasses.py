@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = ['ToroidalField', 'PoloidalField', 'ScalarPotentialRZMagneticField',
            'CircularCoil', 'Dommaschk', 'Reiman', 'InterpolatedField', 'DipoleField',
-           'MirrorModel', 'MgridField', 'Hint2Field']
+           'MirrorModel', 'GridField', 'Hint2Field']
 
 
 class ToroidalField(MagneticField):
@@ -854,7 +854,7 @@ class ChebyshevInterpolationRule(sopp.ChebyshevInterpolationRule):
     pass
 
 
-class MgridField(MagneticField):
+class GridField(MagneticField):
 
     def __init__(self, mgrid_filename, 
                        field_type='HINT', 
@@ -964,7 +964,7 @@ class MgridField(MagneticField):
         if ((np.min(np.abs(self.r_grid[:, None] - r[None, :])) > 1e-12) or 
             (np.min(np.abs(self.phi_grid[:, None] - phi[None, :])) > 1e-12) or 
             (np.min(np.abs(self.z_grid[:, None] - z[None, :])) > 1e-12)):
-            raise ValueError("Attempted to evaluate MgridField at point that is not on the grid")
+            raise ValueError("Attempted to evaluate GridField at point that is not on the grid")
         ridx = np.argmin(np.abs(self.r_grid[:, None] - r[None, :]), axis=0)
         phiidx = np.argmin(np.abs(self.phi_grid[:, None] - phi[None, :]), axis=0)
         zidx = np.argmin(np.abs(self.z_grid[:, None] - z[None, :]), axis=0)
@@ -1144,13 +1144,13 @@ class MgridField(MagneticField):
             dB[i, 1, 2] = dBzdy
             dB[i, 2, 2] = dBzdz_cart
 
-class Hint2Field(MgridField):
+class Hint2Field(GridField):
     def __init__(self, 
                  mgrid_filename,
                  snap_key='   80.0000',
                  comm=None):
         r"""
-            A helper function that returns an MgridField class object to enable
+            A helper function that returns an GridField class object to enable
             backwards compatibility
         """
         super().__init__(mgrid_filename, field_type='HINT', snap_key=snap_key, comm=comm)
@@ -1241,7 +1241,7 @@ class InterpolatedField(sopp.InterpolatedField, MagneticField):
         Returns:
             InterpolatedField: the interpolated field
         """ 
-        hint2_field = MgridField(hint_filename, field_type="HINT", snap_key=snap_key, comm=comm)
+        hint2_field = GridField(hint_filename, field_type="HINT", snap_key=snap_key, comm=comm)
         
         # If stellsym is True, only positive z range is needed
         # Find smallest magnitude negative z value (if no z = 0 grid point is found)
@@ -1292,7 +1292,7 @@ class InterpolatedField(sopp.InterpolatedField, MagneticField):
         Returns:
             InterpolatedField: the interpolated field
         """ 
-        mgrid_field = MgridField(mgrid_filename, field_type="MGRID", mgrid_current=current, comm=comm)
+        mgrid_field = GridField(mgrid_filename, field_type="MGRID", mgrid_current=current, comm=comm)
         
         # If stellsym is True, only positive z range is needed
         # Find smallest magnitude negative z value (if no z = 0 grid point is found)
