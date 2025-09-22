@@ -15,6 +15,7 @@ from .magneticfield import MagneticField
 from .._core.json import GSONDecoder
 import h5py
 from scipy.io import netcdf_file
+from ..util import proc0_print
 
 logger = logging.getLogger(__name__)
 
@@ -962,9 +963,10 @@ class GridField(MagneticField):
         phi = np.arctan2(points[:, 1], points[:, 0])
         phi = np.mod(phi, 2*np.pi/self.nfp)  # Ensure phi is in [0, 2*pi/nfp)
         z = points[:, 2]
-        if ((np.min(np.abs(self.r_grid[:, None] - r[None, :])) > 1e-12) or
-            (np.min(np.abs(self.phi_grid[:, None] - phi[None, :])) > 1e-12) or
-                (np.min(np.abs(self.z_grid[:, None] - z[None, :])) > 1e-12)):
+        proc0_print('Max difference in r, phi, z', np.max(np.min(np.abs(self.r_grid[:, None] - r[None, :]),axis=0)), np.max(np.min(np.abs(self.phi_grid[:, None] - phi[None, :]),axis=0)), np.max(np.min(np.abs(self.z_grid[:, None] - z[None, :]),axis=0)))
+        if ((np.max(np.min(np.abs(self.r_grid[:, None] - r[None, :]),axis=0)) > 1e-12) or
+            (np.max(np.min(np.abs(self.phi_grid[:, None] - phi[None, :]),axis=0)) > 1e-12) or
+                (np.max(np.min(np.abs(self.z_grid[:, None] - z[None, :]),axis=0)) > 1e-12)):
             raise ValueError("Attempted to evaluate GridField at point that is not on the grid")
         ridx = np.argmin(np.abs(self.r_grid[:, None] - r[None, :]), axis=0)
         phiidx = np.argmin(np.abs(self.phi_grid[:, None] - phi[None, :]), axis=0)
@@ -1288,13 +1290,13 @@ class InterpolatedField(sopp.InterpolatedField, MagneticField):
             index_z_max = hint2_field.nz
             z_min = hint2_field.z_grid[index_z_min]
             z_max = hint2_field.zmaxb
-            nz_grid = index_z_max - index_z_min
+            nz_grid = index_z_max - index_z_min - 1 
             z_range = (z_min, z_max, nz_grid)
         # Else, use full z range
         else:
             z_range = hint2_field.z_range
 
-        return cls(hint2_field, 1, hint2_field.r_range, hint2_field.phi_range, z_range, extrapolate=True, nfp=hint2_field.nfp, stellsym=True, skip=skip)
+        return cls(hint2_field, 1, hint2_field.r_range, hint2_field.phi_range, z_range, extrapolate=True, nfp=hint2_field.nfp, stellsym=stellsym, skip=skip)
 
     @classmethod
     def from_mgrid(cls, mgrid_filename, current=[1.0], stellsym=True, skip=None, comm=None):
@@ -1339,13 +1341,13 @@ class InterpolatedField(sopp.InterpolatedField, MagneticField):
             index_z_max = mgrid_field.nz
             z_min = mgrid_field.z_grid[index_z_min]
             z_max = mgrid_field.zmaxb
-            nz_grid = index_z_max - index_z_min
+            nz_grid = index_z_max - index_z_min - 1 
             z_range = (z_min, z_max, nz_grid)
         # Else, use full z range
         else:
             z_range = mgrid_field.z_range
 
-        return cls(mgrid_field, 1, mgrid_field.r_range, mgrid_field.phi_range, z_range, extrapolate=True, nfp=mgrid_field.nfp, stellsym=True, skip=skip)
+        return cls(mgrid_field, 1, mgrid_field.r_range, mgrid_field.phi_range, z_range, extrapolate=True, nfp=mgrid_field.nfp, stellsym=stellsym, skip=skip)
 
 
 class MirrorModel(MagneticField):
