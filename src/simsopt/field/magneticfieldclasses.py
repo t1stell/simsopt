@@ -15,7 +15,6 @@ from .magneticfield import MagneticField
 from .._core.json import GSONDecoder
 import h5py
 from scipy.io import netcdf_file
-from ..util import proc0_print
 
 logger = logging.getLogger(__name__)
 
@@ -883,32 +882,32 @@ class GridField(MagneticField):
             assert (ftype in ["HINT", "MGRID"])
             if ftype == "HINT":
                 self.snap_key = snap_key
-                f = h5py.File(grid_filename, "r")
+                with h5py.File(grid_filename, "r") as f:
+                    snap_data = f[snap_key]
+                    self.br = snap_data['B_R'][()]
+                    self.bz = snap_data['B_Z'][()]
+                    self.bphi = snap_data['B_phi'][()]
+                    self.nr = f['nr'][()]
+                    self.ntor = f['ntor'][()]
+                    self.nz = f['nz'][()]
+                    self.rmaxb = f['rmaxb'][()]
+                    self.rminb = f['rminb'][()]
+                    self.zmaxb = f['zmaxb'][()]
+                    self.zminb = f['zminb'][()]
+                    self.nfp = f['mtor'][()]
 
-                snap_data = f[snap_key]
-                self.br = snap_data['B_R'][()]
-                self.bz = snap_data['B_Z'][()]
-                self.bphi = snap_data['B_phi'][()]
-                self.nr = f['nr'][()]
-                self.ntor = f['ntor'][()]
-                self.nz = f['nz'][()]
-                self.rmaxb = f['rmaxb'][()]
-                self.rminb = f['rminb'][()]
-                self.zmaxb = f['zmaxb'][()]
-                self.zminb = f['zminb'][()]
-                self.nfp = f['mtor'][()]
             else:
-                f = netcdf_file(grid_filename, 'r')
-                mgrid_dims = f.dimensions
-                mgrid_vars = f.variables
-                self.nr = mgrid_dims['rad']
-                self.nz = mgrid_dims['zee']
-                self.ntor = mgrid_dims['phi']
-                self.rminb = mgrid_vars['rmin'].getValue()
-                self.rmaxb = mgrid_vars['rmax'].getValue()
-                self.zminb = mgrid_vars['zmin'].getValue()
-                self.zmaxb = mgrid_vars['zmax'].getValue()
-                self.nfp = mgrid_vars["nfp"].getValue()
+                with netcdf_file(grid_filename, 'r') as f:
+                    mgrid_dims = f.dimensions
+                    mgrid_vars = f.variables
+                    self.nr = mgrid_dims['rad']
+                    self.nz = mgrid_dims['zee']
+                    self.ntor = mgrid_dims['phi']
+                    self.rminb = mgrid_vars['rmin'].getValue()
+                    self.rmaxb = mgrid_vars['rmax'].getValue()
+                    self.zminb = mgrid_vars['zmin'].getValue()
+                    self.zmaxb = mgrid_vars['zmax'].getValue()
+                    self.nfp = mgrid_vars["nfp"].getValue()
                 self.br = np.zeros((self.ntor, self.nz, self.nr))
                 self.bz = np.zeros((self.ntor, self.nz, self.nr))
                 self.bphi = np.zeros((self.ntor, self.nz, self.nr))
@@ -949,23 +948,27 @@ class GridField(MagneticField):
         self.z_range = (self.zminb, self.zmaxb, int(self.nz)-1)
         self.phi_range = (0, 2*np.pi/self.nfp, int(self.ntor))
 
+        # Add periodic boundary condition in phi direction (axis 0)
+        self.br = np.concatenate((self.br, self.br[0:1, :, :]), axis=0)
+        self.bphi = np.concatenate((self.bphi, self.bphi[0:1, :, :]), axis=0)
+        self.bz = np.concatenate((self.bz, self.bz[0:1, :, :]), axis=0)
+
         # Regular grid in r, phi, z on which values of B are known
         self.r_grid = np.linspace(self.rminb, self.rmaxb, self.nr)
         self.z_grid = np.linspace(self.zminb, self.zmaxb, self.nz)
-        self.phi_grid = np.linspace(0, 2*np.pi/self.nfp, self.ntor, endpoint=False)
+        self.phi_grid = np.linspace(0, 2*np.pi/self.nfp, self.ntor+1, endpoint=True)
 
     def get_index(self):
         r"""
         Get the index of the corresponding gridpoint in the HINT2 grid for a given point.
         """
-        points = self.get_points_cart_ref()
-        r = np.sqrt(points[:, 0]**2 + points[:, 1]**2)
-        phi = np.arctan2(points[:, 1], points[:, 0])
+        points = self.get_points_cyl_ref()
+        r = points[:, 0]
+        phi = points[:, 1]
         phi = np.mod(phi, 2*np.pi/self.nfp)  # Ensure phi is in [0, 2*pi/nfp)
         z = points[:, 2]
-        proc0_print('Max difference in r, phi, z', np.max(np.min(np.abs(self.r_grid[:, None] - r[None, :]),axis=0)), np.max(np.min(np.abs(self.phi_grid[:, None] - phi[None, :]),axis=0)), np.max(np.min(np.abs(self.z_grid[:, None] - z[None, :]),axis=0)))
         if ((np.max(np.min(np.abs(self.r_grid[:, None] - r[None, :]),axis=0)) > 1e-12) or
-            (np.max(np.min(np.abs(self.phi_grid[:, None] - phi[None, :]),axis=0)) > 1e-12) or
+            (np.max(np.min(np.abs(np.mod(self.phi_grid[:, None] - phi[None, :], 2*np.pi/self.nfp)),axis=0)) > 1e-12) or
                 (np.max(np.min(np.abs(self.z_grid[:, None] - z[None, :]),axis=0)) > 1e-12)):
             raise ValueError("Attempted to evaluate GridField at point that is not on the grid")
         ridx = np.argmin(np.abs(self.r_grid[:, None] - r[None, :]), axis=0)
