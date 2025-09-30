@@ -21,15 +21,26 @@ class InterpolatedField : public MagneticField<T> {
         const bool stellsym = false;
         const int nfp = 1;
         vector<bool> symmetries = vector<bool>(1, false);
+        
+        // Storage for pre-computed grid data (used by grid constructor)
+        Vec stored_r_grid, stored_phi_grid, stored_z_grid;
+        Vec stored_br_data, stored_bphi_data, stored_bz_data;
+        int stored_nr = 0, stored_nphi = 0, stored_nz = 0;
 
     protected:
         void _B_cyl_impl(Tensor2& B_cyl) override {
             if(!interp_B)
                 interp_B = std::make_shared<RegularGridInterpolant3D<Tensor2>>(rule, r_range, phi_range, z_range, 3, extrapolate, skip);
             if(!status_B) {
-                Tensor2 old_points = this->field->get_points_cart();
-                interp_B->interpolate_batch(fbatch_B);
-                this->field->set_points_cart(old_points);
+                if(this->field != nullptr) {
+                    // Traditional path: save/restore field points
+                    Tensor2 old_points = this->field->get_points_cart();
+                    interp_B->interpolate_batch(fbatch_B);
+                    this->field->set_points_cart(old_points);
+                } else {
+                    // Grid-based path: fbatch_B uses pre-computed data
+                    interp_B->interpolate_batch(fbatch_B);
+                }
                 status_B = true;
             }
             if(nfp > 1 || stellsym){
@@ -47,9 +58,13 @@ class InterpolatedField : public MagneticField<T> {
             if(!interp_GradAbsB)
                 interp_GradAbsB = std::make_shared<RegularGridInterpolant3D<Tensor2>>(rule, r_range, phi_range, z_range, 3, extrapolate, skip);
             if(!status_GradAbsB) {
-                Tensor2 old_points = this->field->get_points_cart();
-                interp_GradAbsB->interpolate_batch(fbatch_GradAbsB);
-                this->field->set_points_cart(old_points);
+                if(this->field != nullptr) {
+                    Tensor2 old_points = this->field->get_points_cart();
+                    interp_GradAbsB->interpolate_batch(fbatch_GradAbsB);
+                    this->field->set_points_cart(old_points);
+                } else {
+                    interp_GradAbsB->interpolate_batch(fbatch_GradAbsB);
+                }
                 status_GradAbsB = true;
             }
             if(nfp > 1 || stellsym){
@@ -86,6 +101,8 @@ class InterpolatedField : public MagneticField<T> {
                 GradAbsB(i, 2) = GradAbsB_cyl(i, 2);
             }
         }
+
+
 
         void exploit_symmetries_points(Tensor2& rphiz, Tensor2& rphiz_sym){
             int npoints = rphiz.shape(0);
@@ -136,6 +153,8 @@ class InterpolatedField : public MagneticField<T> {
         }
 
 
+
+
     public:
         const shared_ptr<MagneticField<T>> field;
         const RangeTriplet r_range, phi_range, z_range;
@@ -179,6 +198,7 @@ class InterpolatedField : public MagneticField<T> {
                 auto res = Vec(GradAbsB_cyl.data(), GradAbsB_cyl.data() + 3*npoints);
                 return res;
             };
+
         }
 
         InterpolatedField(
@@ -186,13 +206,88 @@ class InterpolatedField : public MagneticField<T> {
                 RangeTriplet r_range, RangeTriplet phi_range, RangeTriplet z_range,
                 bool extrapolate, int nfp, bool stellsym, std::function<std::vector<bool>(Vec, Vec, Vec)> skip) : InterpolatedField(field, UniformInterpolationRule(degree), r_range, phi_range, z_range, extrapolate, nfp, stellsym, skip) {}
 
+        // Constructor that accepts pre-computed grid data directly
+        InterpolatedField(
+                RangeTriplet r_range, RangeTriplet phi_range, RangeTriplet z_range,
+                Vec br_data, Vec bphi_data, Vec bz_data, 
+                int degree, bool extrapolate, int nfp, bool stellsym, std::function<std::vector<bool>(Vec, Vec, Vec)> skip) :
+            field(nullptr),
+            rule(UniformInterpolationRule(degree)), 
+            r_range(r_range),
+            phi_range(phi_range),
+            z_range(z_range),
+            stored_br_data(br_data),
+            stored_bphi_data(bphi_data),
+            stored_bz_data(bz_data),
+            extrapolate(extrapolate), nfp(nfp), stellsym(stellsym), skip(skip)
+        {
+            
+            // Create batch functions that use stored member data
+            fbatch_B = [this](Vec r, Vec phi, Vec z) {
+                int npoints = r.size();
+                Vec result(3 * npoints);
+                
+                // Cache grid bounds
+                double r_min = std::get<0>(this->r_range);
+                double r_max = std::get<1>(this->r_range);
+                double phi_min = std::get<0>(this->phi_range);
+                double phi_max = std::get<1>(this->phi_range);
+                double z_min = std::get<0>(this->z_range);
+                double z_max = std::get<1>(this->z_range);
+                stored_nr = std::get<2>(this->r_range) + 1;
+                stored_nphi = std::get<2>(this->phi_range) + 1;
+                stored_nz = std::get<2>(this->z_range) + 1;
+                
+                for(int i = 0; i < npoints; i++) {
+                    // Map coordinates to grid indices with bounds checking
+                    double r_frac = std::max(0.0, std::min(1.0, (r[i] - r_min) / (r_max - r_min)));
+                    double phi_frac = std::max(0.0, std::min(1.0, (phi[i] - phi_min) / (phi_max - phi_min)));
+                    double z_frac = std::max(0.0, std::min(1.0, (z[i] - z_min) / (z_max - z_min)));
+                    
+                    // Convert to indices with additional safety bounds
+                    int ir = std::max(0, std::min(stored_nr-1, (int)std::round(r_frac * (stored_nr-1))));
+                    int iphi = std::max(0, std::min(stored_nphi-1, (int)std::round(phi_frac * (stored_nphi-1))));
+                    int iz = std::max(0, std::min(stored_nz-1, (int)std::round(z_frac * (stored_nz-1))));
+                    
+                    // Calculate array index with bounds checking
+                    size_t idx = static_cast<size_t>(ir) * stored_nphi * stored_nz + 
+                                static_cast<size_t>(iphi) * stored_nz + 
+                                static_cast<size_t>(iz);
+                    
+                    // Additional safety check
+                    if (idx < stored_br_data.size()) {
+                        result[3*i + 0] = stored_br_data[idx];
+                        result[3*i + 1] = stored_bphi_data[idx];
+                        result[3*i + 2] = stored_bz_data[idx];
+                    } else {
+                        // Fallback to zero if index is out of bounds
+                        result[3*i + 0] = 0.0;
+                        result[3*i + 1] = 0.0;
+                        result[3*i + 2] = 0.0;
+                    }
+                }
+                return result;
+            };
+            
+            // Placeholder functions for gradients
+            fbatch_GradAbsB = [](Vec r, Vec phi, Vec z) {
+                int npoints = r.size();
+                return Vec(3 * npoints, 0.0);
+            };
+            
+        }
+
         std::pair<double, double> estimate_error_B(int samples) {
             if(!interp_B)
                 interp_B = std::make_shared<RegularGridInterpolant3D<Tensor2>>(rule, r_range, phi_range, z_range, 3, extrapolate, skip);
             if(!status_B) {
-                Tensor2 old_points = this->field->get_points_cart();
-                interp_B->interpolate_batch(fbatch_B);
-                this->field->set_points_cart(old_points);
+                if(this->field != nullptr) {
+                    Tensor2 old_points = this->field->get_points_cart();
+                    interp_B->interpolate_batch(fbatch_B);
+                    this->field->set_points_cart(old_points);
+                } else {
+                    interp_B->interpolate_batch(fbatch_B);
+                }
                 status_B = true;
             }
             return interp_B->estimate_error(this->fbatch_B, samples);
@@ -201,11 +296,57 @@ class InterpolatedField : public MagneticField<T> {
             if(!interp_GradAbsB)
                 interp_GradAbsB = std::make_shared<RegularGridInterpolant3D<Tensor2>>(rule, r_range, phi_range, z_range, 3, extrapolate, skip);
             if(!status_GradAbsB) {
-                Tensor2 old_points = this->field->get_points_cart();
-                interp_GradAbsB->interpolate_batch(fbatch_GradAbsB);
-                this->field->set_points_cart(old_points);
+                if(this->field != nullptr) {
+                    Tensor2 old_points = this->field->get_points_cart();
+                    interp_GradAbsB->interpolate_batch(fbatch_GradAbsB);
+                    this->field->set_points_cart(old_points);
+                } else {
+                    interp_GradAbsB->interpolate_batch(fbatch_GradAbsB);
+                }
                 status_GradAbsB = true;
             }
             return interp_GradAbsB->estimate_error(this->fbatch_GradAbsB, samples);
         }
+
+
+        // Methods for serialization/deserialization
+        bool get_status_B() const { return status_B; }
+        bool get_status_GradAbsB() const { return status_GradAbsB; }
+        bool get_extrapolate() const { return extrapolate; }
+        bool get_stellsym() const { return stellsym; }
+        int get_nfp() const { return nfp; }
+
+        // Get interpolated data for serialization
+        Vec get_interpolated_B_data() {
+            if (!interp_B || !status_B) {
+                return Vec(); // Return empty vector if not interpolated yet
+            }
+            return interp_B->get_interpolated_data();
+        }
+
+        Vec get_interpolated_GradAbsB_data() {
+            if (!interp_GradAbsB || !status_GradAbsB) {
+                return Vec(); // Return empty vector if not interpolated yet
+            }
+            return interp_GradAbsB->get_interpolated_data();
+        }
+
+
+        // Set interpolated data for deserialization
+        void set_interpolated_B_data(const Vec& data) {
+            if (!interp_B) {
+                interp_B = std::make_shared<RegularGridInterpolant3D<Tensor2>>(rule, r_range, phi_range, z_range, 3, extrapolate, skip);
+            }
+            interp_B->set_interpolated_data(data);
+            status_B = !data.empty();
+        }
+
+        void set_interpolated_GradAbsB_data(const Vec& data) {
+            if (!interp_GradAbsB) {
+                interp_GradAbsB = std::make_shared<RegularGridInterpolant3D<Tensor2>>(rule, r_range, phi_range, z_range, 3, extrapolate, skip);
+            }
+            interp_GradAbsB->set_interpolated_data(data);
+            status_GradAbsB = !data.empty();
+        }
+
 };

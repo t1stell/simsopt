@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = ['ToroidalField', 'PoloidalField', 'ScalarPotentialRZMagneticField',
            'CircularCoil', 'Dommaschk', 'Reiman', 'InterpolatedField', 'DipoleField',
-           'MirrorModel', 'GridField', 'Hint2Field']
+           'MirrorModel', 'GridField', 'Hint2Field', 'MGridField']
 
 
 class ToroidalField(MagneticField):
@@ -860,7 +860,8 @@ class GridField(MagneticField):
                  field_type='HINT',
                  snap_key='   80.0000',
                  mgrid_current=[1.0],
-                 comm=None):
+                 comm=None, 
+                 stellsym=True):
         r"""
         This class is used to load a hint2 field from a file and evaluate the field on the provided 
         grid. When the magnetic field is evaluated, the field value at the nearest gridpoint is returned. 
@@ -872,10 +873,11 @@ class GridField(MagneticField):
             snap_key: key of the snapshot to load from the hint2 file
             mgrid_current: current of the mgrid field
             comm: MPI communicator
+            stellsym: If True, stellaratory symmetry is enforced 
         """
         MagneticField.__init__(self)
         self.grid_filename = grid_filename
-
+        self.stellsym = stellsym
         #verify that we have an accepted field type
         if ((comm is None) or (comm.rank == 0)):
             ftype = field_type.upper()
@@ -885,15 +887,15 @@ class GridField(MagneticField):
                 with h5py.File(grid_filename, "r") as f:
                     snap_data = f[snap_key]
                     self.br = snap_data['B_R'][()]
-                    self.bz = snap_data['B_Z'][()]
+                    bz = snap_data['B_Z'][()]
                     self.bphi = snap_data['B_phi'][()]
                     self.nr = f['nr'][()]
                     self.ntor = f['ntor'][()]
-                    self.nz = f['nz'][()]
+                    nz = f['nz'][()]
                     self.rmaxb = f['rmaxb'][()]
                     self.rminb = f['rminb'][()]
-                    self.zmaxb = f['zmaxb'][()]
-                    self.zminb = f['zminb'][()]
+                    zmaxb = f['zmaxb'][()]
+                    zminb = f['zminb'][()]
                     self.nfp = f['mtor'][()]
 
             else:
@@ -901,62 +903,109 @@ class GridField(MagneticField):
                     mgrid_dims = f.dimensions
                     mgrid_vars = f.variables
                     self.nr = mgrid_dims['rad']
-                    self.nz = mgrid_dims['zee']
+                    nz = mgrid_dims['zee']
                     self.ntor = mgrid_dims['phi']
                     self.rminb = mgrid_vars['rmin'].getValue()
                     self.rmaxb = mgrid_vars['rmax'].getValue()
-                    self.zminb = mgrid_vars['zmin'].getValue()
-                    self.zmaxb = mgrid_vars['zmax'].getValue()
+                    zminb = mgrid_vars['zmin'].getValue()
+                    zmaxb = mgrid_vars['zmax'].getValue()
                     self.nfp = mgrid_vars["nfp"].getValue()
-                self.br = np.zeros((self.ntor, self.nz, self.nr))
-                self.bz = np.zeros((self.ntor, self.nz, self.nr))
-                self.bphi = np.zeros((self.ntor, self.nz, self.nr))
+                self.br = np.zeros((self.ntor, nz, self.nr))
+                bz = np.zeros((self.ntor, nz, self.nr))
+                self.bphi = np.zeros((self.ntor, nz, self.nr))
                 for i_current, current in enumerate(mgrid_current):
                     # the field values are in the form br_001, br_002 etc.
                     self.br += mgrid_vars['br_'+str(i_current+1).zfill(3)].data[...] * current
-                    self.bz += mgrid_vars['bz_'+str(i_current+1).zfill(3)].data[...] * current
+                    bz += mgrid_vars['bz_'+str(i_current+1).zfill(3)].data[...] * current
                     self.bphi += mgrid_vars['bp_'+str(i_current+1).zfill(3)].data[...] * current
 
         else:
             self.br = None
-            self.bz = None
+            bz = None
             self.bphi = None
             self.nr = None
             self.ntor = None
-            self.nz = None
+            nz = None
             self.rmaxb = None
             self.rminb = None
-            self.zmaxb = None
-            self.zminb = None
+            zmaxb = None
+            zminb = None
             self.nfp = None
 
         if comm is not None:
             self.br = comm.bcast(self.br, root=0)
-            self.bz = comm.bcast(self.bz, root=0)
+            bz = comm.bcast(bz, root=0)
             self.bphi = comm.bcast(self.bphi, root=0)
             self.nr = comm.bcast(self.nr, root=0)
             self.ntor = comm.bcast(self.ntor, root=0)
-            self.nz = comm.bcast(self.nz, root=0)
+            nz = comm.bcast(nz, root=0)
             self.rmaxb = comm.bcast(self.rmaxb, root=0)
             self.rminb = comm.bcast(self.rminb, root=0)
-            self.zmaxb = comm.bcast(self.zmaxb, root=0)
-            self.zminb = comm.bcast(self.zminb, root=0)
+            zmaxb = comm.bcast(zmaxb, root=0)
+            zminb = comm.bcast(zminb, root=0)
             self.nfp = comm.bcast(self.nfp, root=0)
 
         # Range in r, phi, z to be used for InterpolatedField
         self.r_range = (self.rminb, self.rmaxb, int(self.nr)-1)
-        self.z_range = (self.zminb, self.zmaxb, int(self.nz)-1)
         self.phi_range = (0, 2*np.pi/self.nfp, int(self.ntor))
 
         # Add periodic boundary condition in phi direction (axis 0)
         self.br = np.concatenate((self.br, self.br[0:1, :, :]), axis=0)
         self.bphi = np.concatenate((self.bphi, self.bphi[0:1, :, :]), axis=0)
-        self.bz = np.concatenate((self.bz, self.bz[0:1, :, :]), axis=0)
+        self.bz = np.concatenate((bz, bz[0:1, :, :]), axis=0)
+
+        # Transform arrays from HINT2 ordering (phi, z, r) to (r, phi, z)
+        # Step 1: phi, z, r -> r, z, phi
+        self.br = np.swapaxes(self.br, 0, 2)
+        self.bphi = np.swapaxes(self.bphi, 0, 2)
+        self.bz = np.swapaxes(self.bz, 0, 2)
+        # Step 2: r, z, phi -> r, phi, z
+        br = np.swapaxes(self.br, 1, 2)
+        bphi = np.swapaxes(self.bphi, 1, 2)
+        bz = np.swapaxes(self.bz, 1, 2)
 
         # Regular grid in r, phi, z on which values of B are known
         self.r_grid = np.linspace(self.rminb, self.rmaxb, self.nr)
-        self.z_grid = np.linspace(self.zminb, self.zmaxb, self.nz)
+        z_grid = np.linspace(zminb, zmaxb, nz)
         self.phi_grid = np.linspace(0, 2*np.pi/self.nfp, self.ntor+1, endpoint=True)
+
+        # If stellsym is True, modify range used by InterpolatedField 
+        # Find smallest magnitude negative z value (if no z = 0 grid point is found)
+        if self.stellsym:
+            if 0 in z_grid:
+                index_z_min = np.argmin(np.abs(z_grid))
+            else:
+                # Find the index of the negative z value with smallest magnitude
+                negative_z = z_grid[z_grid < 0]
+                if len(negative_z) > 0:
+                    z_min_negative = -np.min(np.abs(negative_z))
+                    index_z_min = np.argmin(np.abs(z_min_negative - z_grid))
+                else:
+                    # Fallback: if no negative values, use smallest magnitude overall
+                    index_z_min = np.argmin(np.abs(z_grid))
+            index_z_max = nz
+            z_min = z_grid[index_z_min]
+            z_max = zmaxb
+            nz_grid = index_z_max - index_z_min - 1
+            self.zminb = z_min
+            self.zmaxb = z_max
+            self.z_range = (z_min, z_max, nz_grid)
+            self.nz = nz_grid
+            self.z_grid = z_grid[index_z_min:index_z_max+1]
+            self.br = br[:, :, index_z_min:index_z_max+1]
+            self.bphi = bphi[:, :, index_z_min:index_z_max+1]
+            self.bz = bz[:, :, index_z_min:index_z_max+1]
+
+        # Else, use full z range
+        else:
+            self.zminb = zminb
+            self.zmaxb = zmaxb
+            self.z_range = (zminb, zmaxb, int(nz)-1)
+            self.nz = nz
+            self.z_grid = z_grid
+            self.br = br
+            self.bphi = bphi
+            self.bz = bz
 
     def get_index(self):
         r"""
@@ -965,8 +1014,12 @@ class GridField(MagneticField):
         points = self.get_points_cyl_ref()
         r = points[:, 0]
         phi = points[:, 1]
-        phi = np.mod(phi, 2*np.pi/self.nfp)  # Ensure phi is in [0, 2*pi/nfp)
         z = points[:, 2]
+        if self.stellsym and np.any(z < self.z_range[0]): # Ensure z is in the grid range
+            mask = z < self.z_range[0]
+            z[mask] = -z[mask]
+            phi[mask] = -phi[mask]
+        phi = np.mod(phi, 2*np.pi/self.nfp)  # Ensure phi is in [0, 2*pi/nfp)
         if ((np.max(np.min(np.abs(self.r_grid[:, None] - r[None, :]),axis=0)) > 1e-12) or
             (np.max(np.min(np.abs(np.mod(self.phi_grid[:, None] - phi[None, :], 2*np.pi/self.nfp)),axis=0)) > 1e-12) or
                 (np.max(np.min(np.abs(self.z_grid[:, None] - z[None, :]),axis=0)) > 1e-12)):
@@ -994,9 +1047,9 @@ class GridField(MagneticField):
 
     def B_cyl(self):
         ridx, phiidx, zidx = self.get_index()
-        Br = self.br[phiidx, zidx, ridx]
-        Bphi = self.bphi[phiidx, zidx, ridx]
-        Bz = self.bz[phiidx, zidx, ridx]
+        Br = self.br[ridx, phiidx, zidx]
+        Bphi = self.bphi[ridx, phiidx, zidx]
+        Bz = self.bz[ridx, phiidx, zidx]
         points = self.get_points_cyl_ref()
         B = np.zeros_like(points)
         B[:, 0] = Br
@@ -1274,32 +1327,13 @@ class InterpolatedField(sopp.InterpolatedField, MagneticField):
         Returns:
             InterpolatedField: the interpolated field
         """
-        hint2_field = GridField(hint_filename, field_type="HINT", snap_key=snap_key, comm=comm)
-
-        # If stellsym is True, only positive z range is needed
-        # Find smallest magnitude negative z value (if no z = 0 grid point is found)
-        if stellsym:
-            if 0 in hint2_field.z_grid:
-                index_z_min = np.argmin(np.abs(hint2_field.z_grid))
-            else:
-                # Find the index of the negative z value with smallest magnitude
-                negative_z = hint2_field.z_grid[hint2_field.z_grid < 0]
-                if len(negative_z) > 0:
-                    z_min_negative = -np.min(np.abs(negative_z))
-                    index_z_min = np.argmin(np.abs(z_min_negative - hint2_field.z_grid))
-                else:
-                    # Fallback: if no negative values, use smallest magnitude overall
-                    index_z_min = np.argmin(np.abs(hint2_field.z_grid))
-            index_z_max = hint2_field.nz
-            z_min = hint2_field.z_grid[index_z_min]
-            z_max = hint2_field.zmaxb
-            nz_grid = index_z_max - index_z_min - 1 
-            z_range = (z_min, z_max, nz_grid)
-        # Else, use full z range
-        else:
-            z_range = hint2_field.z_range
-
-        return cls(hint2_field, 1, hint2_field.r_range, hint2_field.phi_range, z_range, extrapolate=True, nfp=hint2_field.nfp, stellsym=stellsym, skip=skip)
+        hint2_field = GridField(hint_filename, field_type="HINT", snap_key=snap_key, comm=comm, stellsym=stellsym)
+ 
+        return cls.from_grid(
+            hint2_field.r_range, hint2_field.phi_range, hint2_field.z_range, 
+            hint2_field.br, hint2_field.bphi, hint2_field.bz,
+            degree=1, extrapolate=True, nfp=hint2_field.nfp, stellsym=stellsym, skip=skip
+        )
 
     @classmethod
     def from_mgrid(cls, mgrid_filename, current=[1.0], stellsym=True, skip=None, comm=None):
@@ -1325,33 +1359,87 @@ class InterpolatedField(sopp.InterpolatedField, MagneticField):
         Returns:
             InterpolatedField: the interpolated field
         """
-        mgrid_field = GridField(mgrid_filename, field_type="MGRID", mgrid_current=current, comm=comm)
+        mgrid_field = GridField(mgrid_filename, field_type="MGRID", mgrid_current=current, comm=comm, stellsym=stellsym)
 
-        # If stellsym is True, only positive z range is needed
-        # Find smallest magnitude negative z value (if no z = 0 grid point is found)
-        if stellsym:
-            if 0 in mgrid_field.z_grid:
-                index_z_min = np.argmin(np.abs(mgrid_field.z_grid))
-            else:
-                # Find the index of the negative z value with smallest magnitude
-                negative_z = mgrid_field.z_grid[mgrid_field.z_grid < 0]
-                if len(negative_z) > 0:
-                    z_min_negative = -np.min(np.abs(negative_z))
-                    index_z_min = np.argmin(np.abs(z_min_negative - mgrid_field.z_grid))
-                else:
-                    # Fallback: if no negative values, use smallest magnitude overall
-                    index_z_min = np.argmin(np.abs(mgrid_field.z_grid))
-            index_z_max = mgrid_field.nz
-            z_min = mgrid_field.z_grid[index_z_min]
-            z_max = mgrid_field.zmaxb
-            nz_grid = index_z_max - index_z_min - 1 
-            z_range = (z_min, z_max, nz_grid)
-        # Else, use full z range
-        else:
-            z_range = mgrid_field.z_range
+        return cls.from_grid(
+            mgrid_field.r_range, mgrid_field.phi_range, mgrid_field.z_range, 
+            mgrid_field.br, mgrid_field.bphi, mgrid_field.bz,
+            degree=1, extrapolate=True, nfp=mgrid_field.nfp, stellsym=stellsym, skip=skip
+        )
 
-        return cls(mgrid_field, 1, mgrid_field.r_range, mgrid_field.phi_range, z_range, extrapolate=True, nfp=mgrid_field.nfp, stellsym=stellsym, skip=skip)
+    @classmethod
+    def from_grid(cls, r_range, phi_range, z_range, br_grid, bphi_grid, bz_grid, degree=1, extrapolate=True, nfp=1, stellsym=False, skip=None):
+        r"""
+        Create an InterpolatedField from pre-computed magnetic field data on a regular grid.
+        This method bypasses the need to repeatedly call a field function, making it more efficient.
 
+        Args:
+            r_grid: 1D array of radial coordinates
+            phi_grid: 1D array of toroidal coordinates
+            z_grid: 1D array of vertical coordinates  
+            br_grid: 3D array of B_r values with shape (nr, nphi, nz)
+            bphi_grid: 3D array of B_phi values with shape (nr, nphi, nz)
+            bz_grid: 3D array of B_z values with shape (nr, nphi, nz)
+            degree: degree of the piecewise polynomial interpolant (default=1)
+            extrapolate: whether to extrapolate outside the grid domain (default=True)
+            nfp: number of field periods for rotational symmetry (default=1)
+            stellsym: whether to exploit stellarator symmetry (default=False)
+            skip: optional function to skip certain grid points
+
+        Returns:
+            InterpolatedField: the interpolated field
+
+        Example:
+            >>> r = np.linspace(10, 14, 50)
+            >>> phi = np.linspace(0, 2*np.pi/5, 100)  # nfp=5
+            >>> z = np.linspace(-3, 3, 60)
+            >>> # Create your BR, Bphi, BZ grids (shape: 50x100x60)
+            >>> field = InterpolatedField.from_grid(r, phi, z, br_grid, bphi_grid, bz_grid, nfp=5)
+        """
+
+        # Validate input arrays
+        br_grid = np.asarray(br_grid, dtype=float)
+        bphi_grid = np.asarray(bphi_grid, dtype=float)
+        bz_grid = np.asarray(bz_grid, dtype=float)
+        
+        # Check dimensions
+        nr, nphi, nz = r_range[2], phi_range[2], z_range[2]
+        expected_shape = (nr+1, nphi+1, nz+1)
+        
+        if br_grid.shape != expected_shape:
+            raise ValueError(f"br_grid shape {br_grid.shape} doesn't match expected {expected_shape}")
+        if bphi_grid.shape != expected_shape:
+            raise ValueError(f"bphi_grid shape {bphi_grid.shape} doesn't match expected {expected_shape}")
+        if bz_grid.shape != expected_shape:
+            raise ValueError(f"bz_grid shape {bz_grid.shape} doesn't match expected {expected_shape}")
+        
+        # Flatten the 3D arrays to 1D for C++ backend (r-major ordering)
+        br_data = br_grid.flatten()
+        bphi_data = bphi_grid.flatten() 
+        bz_data = bz_grid.flatten()
+        
+        # Default skip function if none provided
+        if skip is None:
+            def skip(r, phi, z):
+                return [False] * len(r)
+        
+        # Create InterpolatedField directly using C++ backend with pre-computed data
+        # This bypasses the need for a field object and repeated function calls
+        field_instance = cls.__new__(cls)
+        MagneticField.__init__(field_instance)
+        
+        
+        sopp.InterpolatedField.__init__(
+            field_instance, 
+            r_range, phi_range, z_range,
+            br_data.tolist(), bphi_data.tolist(), bz_data.tolist(),
+            degree, extrapolate, nfp, stellsym, skip
+        )
+        
+        # Set the nfp attribute like in the regular constructor
+        field_instance.nfp = nfp
+                
+        return field_instance
 
 class MirrorModel(MagneticField):
     r"""
