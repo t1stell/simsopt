@@ -1081,8 +1081,8 @@ class GridField(MagneticField):
 
         for i in range(len(ridx)):
             # Get current cylindrical field components
-            Br_curr = self.br[phiidx[i], zidx[i], ridx[i]]
-            Bphi_curr = self.bphi[phiidx[i], zidx[i], ridx[i]]
+            Br_curr = self.br[ridx[i],phiidx[i], zidx[i]]
+            Bphi_curr = self.bphi[ridx[i],phiidx[i], zidx[i]]
 
             # Compute derivatives of cylindrical components using finite differences
 
@@ -1097,16 +1097,16 @@ class GridField(MagneticField):
                 idxp = ridx[i] + 1
                 idxm = ridx[i] - 1
 
-            Brp = self.br[phiidx[i], zidx[i], idxp]
-            Brm = self.br[phiidx[i], zidx[i], idxm]
+            Brp = self.br[ridx[i],phiidx[i], idxp]
+            Brm = self.br[ridx[i],phiidx[i], idxm]
             dBrdr = (Brp - Brm) / (self.r_grid[idxp] - self.r_grid[idxm])
 
-            Bphip = self.bphi[phiidx[i], zidx[i], idxp]
-            Bphim = self.bphi[phiidx[i], zidx[i], idxm]
+            Bphip = self.bphi[ridx[i],phiidx[i], idxp]
+            Bphim = self.bphi[ridx[i],phiidx[i], idxm]
             dBphidr = (Bphip - Bphim) / (self.r_grid[idxp] - self.r_grid[idxm])
 
-            Bzp = self.bz[phiidx[i], zidx[i], idxp]
-            Bzm = self.bz[phiidx[i], zidx[i], idxm]
+            Bzp = self.bz[ridx[i],phiidx[i], idxp]
+            Bzm = self.bz[ridx[i],phiidx[i], idxm]
             dBzdr = (Bzp - Bzm) / (self.r_grid[idxp] - self.r_grid[idxm])
 
             # Derivatives with respect to phi (handle periodicity)
@@ -1125,16 +1125,16 @@ class GridField(MagneticField):
                 idxm = phiidx[i] - 1
                 dphi = self.phi_grid[idxp] - self.phi_grid[idxm]
 
-            Brp = self.br[idxp, zidx[i], ridx[i]]
-            Brm = self.br[idxm, zidx[i], ridx[i]]
+            Brp = self.br[ridx[i],idxp, zidx[i]]
+            Brm = self.br[ridx[i],idxm, zidx[i]]
             dBrdphi = (Brp - Brm) / dphi
 
-            Bphip = self.bphi[idxp, zidx[i], ridx[i]]
-            Bphim = self.bphi[idxm, zidx[i], ridx[i]]
+            Bphip = self.bphi[ridx[i],idxp, zidx[i]]
+            Bphim = self.bphi[ridx[i],idxm, zidx[i]]
             dBphidphi = (Bphip - Bphim) / dphi
 
-            Bzp = self.bz[idxp, zidx[i], ridx[i]]
-            Bzm = self.bz[idxm, zidx[i], ridx[i]]
+            Bzp = self.bz[ridx[i],idxp, zidx[i]]
+            Bzm = self.bz[ridx[i],idxm, zidx[i]]
             dBzdphi = (Bzp - Bzm) / dphi
 
             # Derivatives with respect to z
@@ -1148,16 +1148,16 @@ class GridField(MagneticField):
                 idxp = zidx[i] + 1
                 idxm = zidx[i] - 1
 
-            Brp = self.br[phiidx[i], idxp, ridx[i]]
-            Brm = self.br[phiidx[i], idxm, ridx[i]]
+            Brp = self.br[ridx[i],phiidx[i], idxp]
+            Brm = self.br[ridx[i],phiidx[i], idxm]
             dBrdz = (Brp - Brm) / (self.z_grid[idxp] - self.z_grid[idxm])
 
-            Bphip = self.bphi[phiidx[i], idxp, ridx[i]]
-            Bphim = self.bphi[phiidx[i], idxm, ridx[i]]
+            Bphip = self.bphi[ridx[i],phiidx[i], idxp]
+            Bphim = self.bphi[ridx[i],phiidx[i], idxm]
             dBphidz = (Bphip - Bphim) / (self.z_grid[idxp] - self.z_grid[idxm])
 
-            Bzp = self.bz[phiidx[i], idxp, ridx[i]]
-            Bzm = self.bz[phiidx[i], idxm, ridx[i]]
+            Bzp = self.bz[ridx[i],phiidx[i], idxp]
+            Bzm = self.bz[ridx[i],phiidx[i], idxm]
             dBzdz = (Bzp - Bzm) / (self.z_grid[idxp] - self.z_grid[idxm])
 
             # Transform cylindrical derivatives to Cartesian derivatives
@@ -1208,7 +1208,8 @@ class Hint2Field(GridField):
     def __init__(self,
                  hint2_filename,
                  snap_key='   80.0000',
-                 comm=None):
+                 comm=None, 
+                 stellsym=True):
         r"""
             A helper function that returns an GridField class object to enable
             backwards compatibility
@@ -1217,15 +1218,16 @@ class Hint2Field(GridField):
             hint2_filename: filename of the hint2 netcdf file
             snap_key: key of the snapshot to load from the hint2 file
             comm: MPI communicator
+            stellsym: whether to exploit stellarator symmetry
 
         Returns:
             Hint2Field: the hint2 field
         """
-        super().__init__(hint2_filename, field_type='HINT', snap_key=snap_key, comm=comm)
+        super().__init__(hint2_filename, field_type='HINT', snap_key=snap_key, comm=comm, stellsym=stellsym)
 
 
 class MGridField(GridField):
-    def __init__(self, mgrid_filename, current=[1.0], comm=None):
+    def __init__(self, mgrid_filename, current=[1.0], comm=None, stellsym=True):
         r"""
         A helper function that returns an MGridField class object to enable
         backwards compatibility
@@ -1234,11 +1236,11 @@ class MGridField(GridField):
             mgrid_filename: filename of the mgrid netcdf file
             current: an array of currents for the mgrid, default [1.0]
             comm: MPI communicator
-
+            stellsym: whether to exploit stellarator symmetry
         Returns:
             MGridField: the mgrid field
         """
-        super().__init__(mgrid_filename, field_type='MGRID', mgrid_current=current, comm=comm)
+        super().__init__(mgrid_filename, field_type='MGRID', mgrid_current=current, comm=comm, stellsym=stellsym)
 
 
 class InterpolatedField(sopp.InterpolatedField, MagneticField):
