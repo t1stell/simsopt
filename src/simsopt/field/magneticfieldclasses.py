@@ -858,7 +858,7 @@ class GridField(MagneticField):
 
     def __init__(self, grid_filename,
                  field_type='HINT',
-                 snap_key='   80.0000',
+                 snap_key=None,
                  mgrid_current=[1.0],
                  comm=None, 
                  stellsym=True):
@@ -883,8 +883,10 @@ class GridField(MagneticField):
             ftype = field_type.upper()
             assert (ftype in ["HINT", "MGRID"])
             if ftype == "HINT":
-                self.snap_key = snap_key
                 with h5py.File(grid_filename, "r") as f:
+                    if snap_key is None:
+                        snap_key = self.get_hint_last_snap(f)
+                    self.snap_key = snap_key
                     snap_data = f[snap_key]
                     self.br = snap_data['B_R'][()]
                     bz = snap_data['B_Z'][()]
@@ -968,6 +970,23 @@ class GridField(MagneticField):
         self.r_grid = np.linspace(self.rminb, self.rmaxb, self.nr)
         z_grid = np.linspace(zminb, zmaxb, nz)
         self.phi_grid = np.linspace(0, 2*np.pi/self.nfp, self.ntor+1, endpoint=True)
+ 
+    def get_hint_last_snap(self, hint_data):
+        #hint can have multiple eqs.  The default is to take the last eq
+        #so we search for the last one and return the index for that
+        keys = [k for k in hint_data.keys()]
+        nkeys = len(keys)
+
+        for i in range(nkeys-1, -1, -1):
+            key = keys[i]
+            if "000" in key:
+                key_index = i
+                break
+        if key_index == -1:
+            print("something is broken here")
+
+        key = keys[key_index]
+        return key
 
         # If stellsym is True, modify range used by InterpolatedField 
         # Find smallest magnitude negative z value (if no z = 0 grid point is found)
@@ -1207,8 +1226,8 @@ class GridField(MagneticField):
 class Hint2Field(GridField):
     def __init__(self,
                  hint2_filename,
-                 snap_key='   80.0000',
-                 comm=None, 
+                 snap_key=None,
+                 comm=None,
                  stellsym=True):
         r"""
             A helper function that returns an GridField class object to enable
@@ -1307,7 +1326,7 @@ class InterpolatedField(sopp.InterpolatedField, MagneticField):
         )
 
     @classmethod
-    def from_HINT2(cls, hint_filename, snap_key='   80.0000', stellsym=True, skip=None, comm=None):
+    def from_HINT2(cls, hint_filename, snap_key=None, stellsym=True, skip=None, comm=None):
         r"""
         Create an InterpolatedField from a HINT2 field.
 
