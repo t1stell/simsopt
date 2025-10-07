@@ -912,14 +912,14 @@ class GridField(MagneticField):
                     zminb = mgrid_vars['zmin'].getValue()
                     zmaxb = mgrid_vars['zmax'].getValue()
                     self.nfp = mgrid_vars["nfp"].getValue()
-                self.br = np.zeros((self.ntor, nz, self.nr))
-                bz = np.zeros((self.ntor, nz, self.nr))
-                self.bphi = np.zeros((self.ntor, nz, self.nr))
-                for i_current, current in enumerate(mgrid_current):
-                    # the field values are in the form br_001, br_002 etc.
-                    self.br += mgrid_vars['br_'+str(i_current+1).zfill(3)].data[...] * current
-                    bz += mgrid_vars['bz_'+str(i_current+1).zfill(3)].data[...] * current
-                    self.bphi += mgrid_vars['bp_'+str(i_current+1).zfill(3)].data[...] * current
+                    self.br = np.zeros((self.ntor, nz, self.nr))
+                    bz = np.zeros((self.ntor, nz, self.nr))
+                    self.bphi = np.zeros((self.ntor, nz, self.nr))
+                    for i_current, current in enumerate(mgrid_current):
+                        # the field values are in the form br_001, br_002 etc.
+                        self.br += mgrid_vars['br_'+str(i_current+1).zfill(3)].data[...] * current
+                        bz += mgrid_vars['bz_'+str(i_current+1).zfill(3)].data[...] * current
+                        self.bphi += mgrid_vars['bp_'+str(i_current+1).zfill(3)].data[...] * current
 
         else:
             self.br = None
@@ -971,23 +971,6 @@ class GridField(MagneticField):
         z_grid = np.linspace(zminb, zmaxb, nz)
         self.phi_grid = np.linspace(0, 2*np.pi/self.nfp, self.ntor+1, endpoint=True)
  
-    def get_hint_last_snap(self, hint_data):
-        #hint can have multiple eqs.  The default is to take the last eq
-        #so we search for the last one and return the index for that
-        keys = [k for k in hint_data.keys()]
-        nkeys = len(keys)
-
-        for i in range(nkeys-1, -1, -1):
-            key = keys[i]
-            if "000" in key:
-                key_index = i
-                break
-        if key_index == -1:
-            print("something is broken here")
-
-        key = keys[key_index]
-        return key
-
         # If stellsym is True, modify range used by InterpolatedField 
         # Find smallest magnitude negative z value (if no z = 0 grid point is found)
         if self.stellsym:
@@ -1026,6 +1009,23 @@ class GridField(MagneticField):
             self.bphi = bphi
             self.bz = bz
 
+    def get_hint_last_snap(self, hint_data):
+        #hint can have multiple eqs.  The default is to take the last eq
+        #so we search for the last one and return the key for that
+        keys = [k for k in hint_data.keys()]
+        nkeys = len(keys)
+
+        for i in range(nkeys-1, -1, -1):
+            key = keys[i]
+            if "000" in key:
+                key_index = i
+                break
+        if key_index == -1:
+            print("something is broken here")
+
+        key = keys[key_index]
+        return key
+    
     def get_index(self):
         r"""
         Get the index of the corresponding gridpoint in the HINT2 grid for a given point.
