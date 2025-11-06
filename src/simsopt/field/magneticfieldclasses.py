@@ -878,11 +878,12 @@ class GridField(MagneticField):
         MagneticField.__init__(self)
         self.grid_filename = grid_filename
         self.stellsym = stellsym
+        self.mgrid_current = list(mgrid_current)
         #verify that we have an accepted field type
         if ((comm is None) or (comm.rank == 0)):
-            ftype = field_type.upper()
-            assert (ftype in ["HINT", "MGRID"])
-            if ftype == "HINT":
+            self.ftype = field_type.upper()
+            assert (self.ftype in ["HINT", "MGRID"])
+            if self.ftype == "HINT":
                 with h5py.File(grid_filename, "r") as f:
                     if snap_key is None:
                         snap_key = self.get_hint_last_snap(f)
@@ -915,7 +916,7 @@ class GridField(MagneticField):
                     self.br = np.zeros((self.ntor, nz, self.nr))
                     bz = np.zeros((self.ntor, nz, self.nr))
                     self.bphi = np.zeros((self.ntor, nz, self.nr))
-                    for i_current, current in enumerate(mgrid_current):
+                    for i_current, current in enumerate(self.mgrid_current):
                         # the field values are in the form br_001, br_002 etc.
                         self.br += mgrid_vars['br_'+str(i_current+1).zfill(3)].data[...] * current
                         bz += mgrid_vars['bz_'+str(i_current+1).zfill(3)].data[...] * current
@@ -1008,6 +1009,30 @@ class GridField(MagneticField):
             self.br = br
             self.bphi = bphi
             self.bz = bz
+
+    def __repr__(self):
+        r"""Weak representation of GridField. Works for reconstruction if the paths are still valid.
+
+        Usage
+        -----
+        Typing the object name in a REPL shows this string:
+        >>> gf = GridField("/path/to/field.h5", field_type="HINT", snap_key="eq_00042", stellsym=True)
+        >>> gf
+        GridField(grid_filename='/path/to/field.h5', field_type='HINT', snap_key='eq_00042', mgrid_current=[1.0], stellsym=True)
+
+        Rebuild the same object (requires valid paths/imports):
+        >>> gf2 = eval(gf.__repr__())
+        >>> isinstance(gf2, GridField)
+        True
+        """
+        return (
+            f"{self.__class__.__name__}("
+            f"grid_filename={self.grid_filename!r}, "
+            f"field_type={self.ftype!r}, "
+            f"snap_key={self.snap_key!r}, "
+            f"mgrid_current={self.mgrid_current!r}, "
+            f"stellsym={self.stellsym!r})"
+        )
 
     def get_hint_last_snap(self, hint_data):
         #hint can have multiple eqs.  The default is to take the last eq
