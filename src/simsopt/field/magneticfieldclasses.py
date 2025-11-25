@@ -1109,7 +1109,7 @@ class GridField(MagneticField):
         return B
 
     def get_points_cyl_sym(self):
-        f"""
+        """
         Apply stellarator and nfp symmetry to the points. 
 
         Returns:
