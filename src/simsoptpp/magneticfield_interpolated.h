@@ -8,6 +8,7 @@ template<template<class, std::size_t, xt::layout_type> class T>
 class InterpolatedField : public MagneticField<T> {
     public:
         using typename MagneticField<T>::Tensor2;
+        using typename MagneticField<T>::Tensor3;
     private:
 
         CachedTensor<T, 2> points_cyl_sym;
@@ -103,7 +104,6 @@ class InterpolatedField : public MagneticField<T> {
         }
 
 
-
         void exploit_symmetries_points(Tensor2& rphiz, Tensor2& rphiz_sym){
             int npoints = rphiz.shape(0);
             if(symmetries.size() != npoints)
@@ -151,7 +151,6 @@ class InterpolatedField : public MagneticField<T> {
                 }
             }
         }
-
 
 
 
@@ -268,12 +267,7 @@ class InterpolatedField : public MagneticField<T> {
                 }
                 return result;
             };
-            
-            // Placeholder functions for gradients
-            fbatch_GradAbsB = [](Vec r, Vec phi, Vec z) {
-                int npoints = r.size();
-                return Vec(3 * npoints, 0.0);
-            };
+
             
         }
 
@@ -306,47 +300,6 @@ class InterpolatedField : public MagneticField<T> {
                 status_GradAbsB = true;
             }
             return interp_GradAbsB->estimate_error(this->fbatch_GradAbsB, samples);
-        }
-
-
-        // Methods for serialization/deserialization
-        bool get_status_B() const { return status_B; }
-        bool get_status_GradAbsB() const { return status_GradAbsB; }
-        bool get_extrapolate() const { return extrapolate; }
-        bool get_stellsym() const { return stellsym; }
-        int get_nfp() const { return nfp; }
-
-        // Get interpolated data for serialization
-        Vec get_interpolated_B_data() {
-            if (!interp_B || !status_B) {
-                return Vec(); // Return empty vector if not interpolated yet
-            }
-            return interp_B->get_interpolated_data();
-        }
-
-        Vec get_interpolated_GradAbsB_data() {
-            if (!interp_GradAbsB || !status_GradAbsB) {
-                return Vec(); // Return empty vector if not interpolated yet
-            }
-            return interp_GradAbsB->get_interpolated_data();
-        }
-
-
-        // Set interpolated data for deserialization
-        void set_interpolated_B_data(const Vec& data) {
-            if (!interp_B) {
-                interp_B = std::make_shared<RegularGridInterpolant3D<Tensor2>>(rule, r_range, phi_range, z_range, 3, extrapolate, skip);
-            }
-            interp_B->set_interpolated_data(data);
-            status_B = !data.empty();
-        }
-
-        void set_interpolated_GradAbsB_data(const Vec& data) {
-            if (!interp_GradAbsB) {
-                interp_GradAbsB = std::make_shared<RegularGridInterpolant3D<Tensor2>>(rule, r_range, phi_range, z_range, 3, extrapolate, skip);
-            }
-            interp_GradAbsB->set_interpolated_data(data);
-            status_GradAbsB = !data.empty();
         }
 
 };
