@@ -862,7 +862,7 @@ class GridField(MagneticField):
                  field_type='HINT',
                  snap_key='   80.0000',
                  mgrid_current=[1.0],
-                 comm=None, 
+                 comm=None,
                  stellsym=True,
                  interp_method=None,
                  rmin=None,
@@ -975,7 +975,7 @@ class GridField(MagneticField):
         z_grid = np.linspace(zminb, zmaxb, nz)
         self.phi_grid = np.linspace(0, 2*np.pi/self.nfp, self.ntor+1, endpoint=True)
 
-        # If stellsym is True, modify range used by InterpolatedField 
+        # If stellsym is True, modify range used by InterpolatedField
         # Find smallest magnitude negative z value (if no z = 0 grid point is found)
         if self.stellsym:
             if 0 in z_grid:
@@ -1044,7 +1044,7 @@ class GridField(MagneticField):
                 self.b_grid[:, :, :, 1] = self.bphi
                 self.b_grid[:, :, :, 2] = self.bz
                 self.interp_b = RegularGridInterpolator((self.r_grid, self.phi_grid, self.z_grid), self.b_grid,
-                                        method=self.interp_method, bounds_error=False, fill_value=None)
+                                                        method=self.interp_method, bounds_error=False, fill_value=None)
             else:
                 self.interp_br = TricubicSpline(self.r_grid, self.phi_grid, self.z_grid, self.br)
                 self.interp_bphi = TricubicSpline(self.r_grid, self.phi_grid, self.z_grid, self.bphi)
@@ -1058,14 +1058,14 @@ class GridField(MagneticField):
         r = points[:, 0]
         phi = points[:, 1]
         z = points[:, 2]
-        if ((np.max(np.min(np.abs(self.r_grid[:, None] - r[None, :]),axis=0)) > 1e-12) or
-            (np.max(np.min(np.abs(np.mod(self.phi_grid[:, None] - phi[None, :], 2*np.pi/self.nfp)),axis=0)) > 1e-12) or
-                (np.max(np.min(np.abs(self.z_grid[:, None] - z[None, :]),axis=0)) > 1e-12)):
+        if ((np.max(np.min(np.abs(self.r_grid[:, None] - r[None, :]), axis=0)) > 1e-12) or
+            (np.max(np.min(np.abs(np.mod(self.phi_grid[:, None] - phi[None, :], 2*np.pi/self.nfp)), axis=0)) > 1e-12) or
+                (np.max(np.min(np.abs(self.z_grid[:, None] - z[None, :]), axis=0)) > 1e-12)):
             raise ValueError("Attempted to evaluate GridField at point that is not on the grid. r = {r}, phi = {phi}, z = {z}", r, phi, z)
         ridx = np.argmin(np.abs(self.r_grid[:, None] - r[None, :]), axis=0)
         phiidx = np.argmin(np.abs(self.phi_grid[:, None] - phi[None, :]), axis=0)
         zidx = np.argmin(np.abs(self.z_grid[:, None] - z[None, :]), axis=0)
-        return ridx, phiidx, zidx, mask 
+        return ridx, phiidx, zidx, mask
 
     def _B_impl(self, B):
         """
@@ -1091,7 +1091,7 @@ class GridField(MagneticField):
                 B[:, 0] = self.interp_br(points[:, 0], points[:, 1], points[:, 2])
                 B[:, 1] = self.interp_bphi(points[:, 0], points[:, 1], points[:, 2])
                 B[:, 2] = self.interp_bz(points[:, 0], points[:, 1], points[:, 2])
-            else:    
+            else:
                 B = self.interp_b(points)
         else:
             ridx, phiidx, zidx, mask = self.get_index()
@@ -1103,7 +1103,7 @@ class GridField(MagneticField):
             B[:, 0] = Br
             B[:, 1] = Bphi
             B[:, 2] = Bz
-        # Apply stellarator symmetry 
+        # Apply stellarator symmetry
         if self.stellsym:
             B[mask, 0] *= -1
         return B
@@ -1214,10 +1214,10 @@ class GridField(MagneticField):
     def dB_by_dX_cyl_impl(self, dB):
         r"""
         Evaluate the Jacobian of the magnetic field with respect to cylindrical coordinates (R, phi, Z).
-        
+
         Args:
             dB: Array of shape (npoints, 3, 3) to store the derivatives
-                          
+
         The array is filled with the structure:
         - dB[i, 0, 0] = dBr/dR
         - dB[i, 0, 1] = dBr/dphi  
@@ -1242,13 +1242,13 @@ class GridField(MagneticField):
                 dB[:, 2, 1] = self.interp_bz.deriv_y(points[:, 0], points[:, 1], points[:, 2])
                 dB[:, 2, 2] = self.interp_bz.deriv_z(points[:, 0], points[:, 1], points[:, 2])
             else:
-                dB[:,:,0] = self.interp_b(points,nu=(1,0,0))
-                dB[:,:,1] = self.interp_b(points,nu=(0,1,0))
-                dB[:,:,2] = self.interp_b(points,nu=(0,0,1))
+                dB[:, :, 0] = self.interp_b(points, nu=(1, 0, 0))
+                dB[:, :, 1] = self.interp_b(points, nu=(0, 1, 0))
+                dB[:, :, 2] = self.interp_b(points, nu=(0, 0, 1))
         else:
             ridx, phiidx, zidx, mask = self.get_index()
             npoints = len(ridx)
-    
+
             # Otherwise, compute derivatives using finite differences
             for i in range(npoints):
                 # Derivatives with respect to R
@@ -1336,27 +1336,27 @@ class GridField(MagneticField):
                 dB[i, 2, 1] = dBzdphi    # dBz/dphi
                 dB[i, 2, 2] = dBzdz      # dBz/dZ=
 
-            if  self.stellsym:
+            if self.stellsym:
                 # Apply stellarator symmetry to the derivatives (BR->-BR, phi->-phi, Z->-Z)
-                dB[mask, 0, 0] *= -1 # dBR/dR -> -dBR/dR
-                dB[mask, 0, 1] *= +1 # dBR/dphi -> -dBR/dphi
-                dB[mask, 0, 2] *= +1 # dBR/dZ -> -dBR/dZ
-                dB[mask, 1, 0] *= +1 # dBphi/dR -> -dBphi/dR
-                dB[mask, 1, 1] *= -1 # dBphi/dphi -> -dBphi/dphi
-                dB[mask, 1, 2] *= -1 # dBphi/dZ -> -dBphi/dZ
-                dB[mask, 2, 0] *= +1 # dBz/dR -> -dBz/dR
-                dB[mask, 2, 1] *= -1 # dBz/dphi -> -dBz/dphi
-                dB[mask, 2, 2] *= -1 # dBz/dZ -> -dBz/dZ    
+                dB[mask, 0, 0] *= -1  # dBR/dR -> -dBR/dR
+                dB[mask, 0, 1] *= +1  # dBR/dphi -> -dBR/dphi
+                dB[mask, 0, 2] *= +1  # dBR/dZ -> -dBR/dZ
+                dB[mask, 1, 0] *= +1  # dBphi/dR -> -dBphi/dR
+                dB[mask, 1, 1] *= -1  # dBphi/dphi -> -dBphi/dphi
+                dB[mask, 1, 2] *= -1  # dBphi/dZ -> -dBphi/dZ
+                dB[mask, 2, 0] *= +1  # dBz/dR -> -dBz/dR
+                dB[mask, 2, 1] *= -1  # dBz/dphi -> -dBz/dphi
+                dB[mask, 2, 2] *= -1  # dBz/dZ -> -dBz/dZ
 
     def dB_by_dX_cyl(self):
         r"""
         Evaluate the Jacobian of the magnetic field with respect to cylindrical coordinates (R, phi, Z).
-        
+
         Returns:
             numpy.ndarray: Array of shape (npoints, 3, 3) containing the derivatives
                           dB_i/dX_j where i indexes the field component (Br, Bphi, Bz) and
                           j indexes the coordinate (R, phi, Z).
-                          
+
         The returned array has the structure:
         - dB[i, 0, 0] = dBr/dR
         - dB[i, 0, 1] = dBr/dphi  
@@ -1373,11 +1373,12 @@ class GridField(MagneticField):
         self.dB_by_dX_cyl_impl(dB_cyl)
         return dB_cyl
 
+
 class Hint2Field(GridField):
     def __init__(self,
                  hint2_filename,
                  snap_key='   80.0000',
-                 comm=None, 
+                 comm=None,
                  stellsym=True,
                  interp_method=None,
                  rmin=None,
@@ -1421,7 +1422,7 @@ class MGridField(GridField):
             MGridField: the mgrid field
         """
         super().__init__(mgrid_filename, field_type='MGRID', mgrid_current=current, comm=comm, stellsym=stellsym, interp_method=interp_method, rmin=rmin, rmax=rmax, zmax=zmax)
-        
+
 
 class InterpolatedField(sopp.InterpolatedField, MagneticField):
     r"""
@@ -1512,15 +1513,14 @@ class InterpolatedField(sopp.InterpolatedField, MagneticField):
             InterpolatedField: the interpolated field
         """
         hint2_field = GridField(hint_filename, field_type="HINT", snap_key=snap_key, comm=comm, stellsym=stellsym)
-        
+
         # Get the grid ranges that will be used by InterpolatedField
         r_range = hint2_field.r_range
         phi_range = hint2_field.phi_range
         z_range = hint2_field.z_range
-        
- 
+
         return cls.from_grid(
-            r_range, phi_range, z_range, 
+            r_range, phi_range, z_range,
             hint2_field.br, hint2_field.bphi, hint2_field.bz,
             degree=1, extrapolate=extrapolate, nfp=hint2_field.nfp, stellsym=stellsym, skip=skip,
         )
@@ -1559,7 +1559,7 @@ class InterpolatedField(sopp.InterpolatedField, MagneticField):
         z_range = mgrid_field.z_range
 
         return cls.from_grid(
-            r_range, phi_range, z_range,    
+            r_range, phi_range, z_range,
             mgrid_field.br, mgrid_field.bphi, mgrid_field.bz,
             degree=1, extrapolate=extrapolate, nfp=mgrid_field.nfp, stellsym=stellsym, skip=skip,
         )
@@ -1598,45 +1598,45 @@ class InterpolatedField(sopp.InterpolatedField, MagneticField):
         br_grid = np.asarray(br_grid, dtype=float)
         bphi_grid = np.asarray(bphi_grid, dtype=float)
         bz_grid = np.asarray(bz_grid, dtype=float)
-        
+
         # Check dimensions
         nr, nphi, nz = r_range[2], phi_range[2], z_range[2]
         expected_shape = (nr+1, nphi+1, nz+1)
-        
+
         if br_grid.shape != expected_shape:
             raise ValueError(f"br_grid shape {br_grid.shape} doesn't match expected {expected_shape}")
         if bphi_grid.shape != expected_shape:
             raise ValueError(f"bphi_grid shape {bphi_grid.shape} doesn't match expected {expected_shape}")
         if bz_grid.shape != expected_shape:
             raise ValueError(f"bz_grid shape {bz_grid.shape} doesn't match expected {expected_shape}")
-        
+
         # Flatten the 3D arrays to 1D for C++ backend (r-major ordering)
         br_data = br_grid.flatten()
-        bphi_data = bphi_grid.flatten() 
+        bphi_data = bphi_grid.flatten()
         bz_data = bz_grid.flatten()
-        
+
         # Default skip function if none provided
         if skip is None:
             def skip(r, phi, z):
                 return [False] * len(r)
-        
+
         # Create InterpolatedField directly using C++ backend with pre-computed data
         # This bypasses the need for a field object and repeated function calls
         field_instance = cls.__new__(cls)
         MagneticField.__init__(field_instance)
-        
-        
+
         sopp.InterpolatedField.__init__(
-            field_instance, 
+            field_instance,
             r_range, phi_range, z_range,
             br_data.tolist(), bphi_data.tolist(), bz_data.tolist(),
             degree, extrapolate, nfp, stellsym, skip,
         )
-        
+
         # Set the nfp attribute like in the regular constructor
         field_instance.nfp = nfp
-                
+
         return field_instance
+
 
 class MirrorModel(MagneticField):
     r"""
