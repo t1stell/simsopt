@@ -66,7 +66,8 @@ dependencies = [
     "sympy",
     "f90nml",
     "pyevtk",
-    "matplotlib"
+    "matplotlib",
+    "multispline",
 ]
 dynamic = ["version"]
 
