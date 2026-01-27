@@ -10,3 +10,4 @@ ruamel.yaml
 sympy
 f90nml
 pyevtk
+multispline
