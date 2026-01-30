@@ -893,12 +893,17 @@ class GridField(MagneticField):
             ftype = field_type.upper()
             assert (ftype in ["HINT", "MGRID"])
             if ftype == "HINT":
-                self.snap_key = snap_key
+                if 'vac' in snap_key.lower():
+                    self.snap_key = 'Vaccum_field'
+                    B_prefix = 'Bvac'
+                else:
+                    self.snap_key = snap_key
+                    B_prefix = 'B'
                 with h5py.File(grid_filename, "r") as f:
-                    snap_data = f[snap_key]
-                    self.br = snap_data['B_R'][()]
-                    bz = snap_data['B_Z'][()]
-                    self.bphi = snap_data['B_phi'][()]
+                    snap_data = f[self.snap_key]
+                    self.br = snap_data[f'{B_prefix}_R'][()]
+                    bz = snap_data[f'{B_prefix}_Z'][()]
+                    self.bphi = snap_data[f'{B_prefix}_phi'][()]
                     self.nr = f['nr'][()]
                     self.ntor = f['ntor'][()]
                     nz = f['nz'][()]
